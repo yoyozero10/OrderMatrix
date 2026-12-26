@@ -1,9 +1,9 @@
-import { IsNotEmpty, IsString, IsOptional, IsEnum } from 'class-validator';
+import { IsNotEmpty, IsString, IsOptional, IsEnum, MaxLength } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class UpdateOrderStatusDto {
   @ApiProperty({
-    example: 'processing',
+    example: 'shipping',
     enum: ['pending', 'processing', 'shipping', 'completed', 'cancelled'],
     description: 'Trạng thái mới',
   })
@@ -15,10 +15,28 @@ export class UpdateOrderStatusDto {
   status: string;
 
   @ApiPropertyOptional({
-    example: 'Đã xác nhận đơn hàng',
+    example: 'Đã bàn giao cho đơn vị vận chuyển',
     description: 'Ghi chú (tùy chọn)',
   })
   @IsOptional()
   @IsString()
   note?: string;
+
+  @ApiPropertyOptional({
+    example: 'OrderMatrix Express',
+    description: 'Đơn vị vận chuyển (khi chuyển sang trạng thái shipping)',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  shippingCarrier?: string;
+
+  @ApiPropertyOptional({
+    example: 'OMX-20261226-A1B2C3',
+    description: 'Mã vận đơn (tự sinh nếu bỏ trống khi chuyển sang shipping)',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  trackingCode?: string;
 }

@@ -6,6 +6,7 @@ import {
   Body,
   Param,
   Query,
+  Headers,
   UseGuards,
   Request,
 } from '@nestjs/common';
@@ -27,15 +28,19 @@ export class OrdersController {
   constructor(private readonly ordersService: OrdersService) {}
 
   @Post()
-  @ApiOperation({ summary: 'Tạo đơn hàng từ giỏ hàng' })
+  @ApiOperation({ summary: 'Tạo đơn hàng từ giỏ hàng, một phần giỏ hàng, hoặc Mua ngay (hỗ trợ Idempotency-Key)' })
   @ApiResponse({ status: 201, description: 'Đơn hàng được tạo thành công' })
   @ApiResponse({
     status: 400,
     description: 'Giỏ hàng trống hoặc sản phẩm hết hàng',
   })
   @ApiResponse({ status: 401, description: 'Chưa đăng nhập' })
-  async createOrder(@Request() req, @Body() dto: CreateOrderDto) {
-    return this.ordersService.createOrder(req.user.id, dto);
+  async createOrder(
+    @Request() req,
+    @Body() dto: CreateOrderDto,
+    @Headers('idempotency-key') idempotencyKey?: string,
+  ) {
+    return this.ordersService.createOrder(req.user.id, dto, idempotencyKey);
   }
 
   @Get()

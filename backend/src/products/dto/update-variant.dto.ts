@@ -53,4 +53,12 @@ export class UpdateVariantDto {
     message: 'Status phải là active hoặc inactive',
   })
   status?: 'active' | 'inactive';
+
+  @ApiPropertyOptional({
+    example: 'https://images.unsplash.com/photo-1695048133142-1a20484d2569?w=800',
+    description: 'Ảnh đại diện riêng của variant (ví dụ ảnh theo màu sắc)',
+  })
+  @IsOptional()
+  @IsString()
+  imageUrl?: string | null;
 }

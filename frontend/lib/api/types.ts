@@ -3,12 +3,38 @@ export type UserStatus = "active" | "inactive";
 
 export type PaymentMethod = "COD" | "MOCK";
 export type PaymentStatus = "pending" | "paid" | "failed";
+export type ShippingMethod = "standard" | "express";
 export type OrderStatus =
   | "pending"
   | "processing"
   | "shipping"
   | "completed"
   | "cancelled";
+
+export interface UserAddress {
+  id: string;
+  label: string;
+  fullName: string;
+  phone: string;
+  address: string;
+  ward?: string | null;
+  district?: string | null;
+  city: string;
+  isDefault: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface CreateAddressRequest {
+  label?: string;
+  fullName: string;
+  phone: string;
+  address: string;
+  ward?: string;
+  district?: string;
+  city: string;
+  isDefault?: boolean;
+}
 
 export interface User {
   id: string;
@@ -39,13 +65,20 @@ export interface ProductImage {
   displayOrder: number;
 }
 
+export interface ProductColorSwatch {
+  name: string;
+  colorCode: string;
+}
+
 export interface ProductListItem {
   id: string;
   name: string;
   description: string;
   price?: number;
   basePrice?: number;
+  maxPrice?: number;
   stock?: number;
+  variantCount?: number;
   status: "active" | "inactive";
   category: {
     id: string;
@@ -53,6 +86,7 @@ export interface ProductListItem {
   } | null;
   primaryImage: string | null;
   colors?: string[];
+  colorSwatches?: ProductColorSwatch[];
   createdAt: string;
   updatedAt: string;
 }
@@ -79,7 +113,12 @@ export interface ProductVariantItem {
   stock: number;
   status: "active" | "inactive";
   imageUrl?: string | null;
-  optionValues?: { optionType: string; value: string }[];
+  optionValues?: {
+    optionType: string;
+    optionTypeId?: string;
+    value: string;
+    valueId?: string;
+  }[];
 }
 
 export interface ProductDetail {
@@ -88,6 +127,7 @@ export interface ProductDetail {
   description: string;
   price?: number;
   basePrice?: number;
+  maxPrice?: number;
   stock?: number;
   status: "active" | "inactive";
   category: {
@@ -103,6 +143,30 @@ export interface ProductDetail {
   updatedAt: string;
 }
 
+export interface AdminOptionType {
+  id: string;
+  name: string;
+  displayOrder: number;
+  values: ProductOptionValue[];
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface GenerateVariantsRequest {
+  options: {
+    optionTypeId: string;
+    optionValueIds: string[];
+  }[];
+}
+
+export interface UpdateVariantRequest {
+  sku?: string;
+  price?: number;
+  stock?: number;
+  status?: "active" | "inactive";
+  imageUrl?: string | null;
+}
+
 export interface CartItem {
   id: string;
   quantity: number;
@@ -113,9 +177,12 @@ export interface CartItem {
     price: number;
     stock: number;
     status: string;
+    imageUrl?: string | null;
+    optionValues?: { optionType: string; value: string }[];
     product?: {
       id: string;
       name: string;
+      basePrice?: number;
       primaryImage?: string | null;
     };
   };
@@ -154,12 +221,22 @@ export interface ShippingAddress {
 export interface OrderItem {
   id: string;
   productNameSnapshot: string;
+  skuSnapshot?: string | null;
+  variantSnapshot?: Record<string, string> | null;
   unitPriceSnapshot: number;
   quantity: number;
   subtotal: number;
-  product: {
+  product?: {
     id: string;
     name: string;
+  } | null;
+  variant?: {
+    id: string;
+    sku: string;
+    product?: {
+      id: string;
+      name: string;
+    } | null;
   } | null;
 }
 
@@ -175,7 +252,15 @@ export interface OrderStatusHistory {
 export interface Order {
   id: string;
   orderCode: string;
+  subtotalAmount?: number;
   totalAmount: number;
+  discountAmount?: number;
+  couponCodeSnapshot?: string | null;
+  shippingMethod?: ShippingMethod;
+  shippingFee?: number;
+  shippingCarrier?: string | null;
+  trackingCode?: string | null;
+  note?: string | null;
   shippingAddress: ShippingAddress;
   paymentMethod: PaymentMethod;
   paymentStatus: PaymentStatus;
@@ -195,7 +280,14 @@ export interface Order {
 export interface OrderSummary {
   id: string;
   orderCode: string;
+  subtotalAmount?: number;
   totalAmount: number;
+  discountAmount?: number;
+  couponCodeSnapshot?: string | null;
+  shippingMethod?: ShippingMethod;
+  shippingFee?: number;
+  shippingCarrier?: string | null;
+  trackingCode?: string | null;
   paymentMethod: PaymentMethod;
   paymentStatus: PaymentStatus;
   orderStatus: OrderStatus;
@@ -323,7 +415,15 @@ export interface UpdateCartItemRequest {
 export interface CreateOrderRequest {
   shippingAddress: ShippingAddress;
   paymentMethod: PaymentMethod;
+  shippingMethod?: ShippingMethod;
+  note?: string;
   couponCode?: string;
+  cartItemIds?: string[];
+  buyNowItem?: {
+    variantId: string;
+    quantity: number;
+  };
+  idempotencyKey?: string;
 }
 
 export type DiscountType = "percentage" | "fixed";
@@ -355,59 +455,4 @@ export interface ApplyCouponResponse {
   coupon: Coupon;
   discountAmount: number;
   finalTotal: number;
-}
-
-// ----------------------------------------------------
-// Compatibility & Apple Setup Canvas
-// ----------------------------------------------------
-
-export interface ValidateSetupRequest {
-  variantIds: string[];
-}
-
-export interface CompatibilityPowerItem {
-  id: string;
-  name: string;
-  type: "consumer" | "provider";
-  powerWatts: number;
-  minWatts?: number;
-  maxWatts?: number;
-}
-
-export interface CompatibilityWarning {
-  level: "warning" | "error" | "info";
-  title: string;
-  message: string;
-}
-
-export interface CompatibilityReport {
-  isCompatible: boolean;
-  power: {
-    totalRequiredWatts: number;
-    totalSuppliedWatts: number;
-    balanceWatts: number;
-    status: "sufficient" | "deficit" | "none";
-    details: CompatibilityPowerItem[];
-  };
-  colorHarmony: {
-    score: number; // 0 - 100
-    theme: string;
-    dominantColors: string[];
-    isHarmonious: boolean;
-  };
-  connectivity: {
-    portsMatched: boolean;
-    missingCables: string[];
-    notes: string[];
-  };
-  warnings: CompatibilityWarning[];
-  bundle: {
-    totalPrice: number;
-    eligibleForBundle: boolean;
-    suggestedCoupon?: string;
-    discountPercent?: number;
-    discountAmount?: number;
-    finalPrice?: number;
-    message?: string;
-  };
 }

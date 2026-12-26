@@ -20,6 +20,9 @@ export class ProductVariant extends BaseEntity {
   @Column({ type: 'enum', enum: ['active', 'inactive'], default: 'active' })
   status: string;
 
+  @Column({ type: 'varchar', length: 500, nullable: true })
+  imageUrl?: string | null;
+
   @ManyToOne(() => Product, (product) => product.variants, {
     onDelete: 'CASCADE',
   })

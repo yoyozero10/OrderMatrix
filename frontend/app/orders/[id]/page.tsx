@@ -9,6 +9,7 @@ import { StatusPill } from "@/components/order/status-pill";
 import { getErrorMessage } from "@/lib/api/client";
 import { orderApi } from "@/lib/api/services";
 import type { Order } from "@/lib/api/types";
+import { getShippingMethodLabel } from "@/lib/shipping";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { useRequireAuth } from "@/hooks/use-require-auth";
 
@@ -33,7 +34,7 @@ export default function OrderDetailPage() {
       const response = await orderApi.getById(auth.accessToken, orderId);
       setOrder(response);
     } catch (err) {
-      setError(getErrorMessage(err, "Could not load order details"));
+      setError(getErrorMessage(err, "Không thể tải chi tiết đơn hàng"));
     } finally {
       setIsLoading(false);
     }
@@ -49,7 +50,7 @@ export default function OrderDetailPage() {
   const handleCancelOrder = async () => {
     if (!order || !auth.accessToken) return;
 
-    if (!confirm("Are you sure you want to cancel this order?")) return;
+    if (!confirm("Bạn có chắc muốn hủy đơn hàng này không?")) return;
 
     setIsCancelling(true);
     setError(null);
@@ -57,21 +58,21 @@ export default function OrderDetailPage() {
       await orderApi.cancel(auth.accessToken, order.id);
       void fetchOrderDetails();
     } catch (err) {
-      setError(getErrorMessage(err, "Could not cancel order"));
+      setError(getErrorMessage(err, "Không thể hủy đơn hàng"));
     } finally {
       setIsCancelling(false);
     }
   };
 
   if (!auth.isReady || isLoading) {
-    return <Card className="py-14 text-center text-sm text-slate">Loading order details...</Card>;
+    return <Card className="py-14 text-center text-sm text-slate">Đang tải chi tiết đơn hàng...</Card>;
   }
 
   if (error && !order) {
     return (
       <div className="space-y-4">
         <Card className="border-rose-200 bg-rose-50 py-4 text-center text-sm text-rose-700">{error}</Card>
-        <Button onClick={() => router.push("/orders")}>Back to Orders</Button>
+        <Button onClick={() => router.push("/orders")}>Quay lại danh sách đơn</Button>
       </div>
     );
   }
@@ -79,19 +80,24 @@ export default function OrderDetailPage() {
   if (!order) {
     return (
       <div className="space-y-4">
-        <Card className="py-14 text-center text-sm text-slate">Order not found</Card>
-        <Button onClick={() => router.push("/orders")}>Back to Orders</Button>
+        <Card className="py-14 text-center text-sm text-slate">Không tìm thấy đơn hàng</Card>
+        <Button onClick={() => router.push("/orders")}>Quay lại danh sách đơn</Button>
       </div>
     );
   }
 
   const { shippingAddress } = order;
+  const subtotalAmount =
+    order.subtotalAmount ??
+    (order.items?.reduce((sum, item) => sum + Number(item.subtotal ?? 0), 0) || order.totalAmount);
+  const discountAmount = Number(order.discountAmount ?? 0);
+  const shippingFee = Number(order.shippingFee ?? 0);
 
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <Button variant="ghost" size="sm" onClick={() => router.push("/orders")}>
-          &larr; Back to My Orders
+          &larr; Danh sách đơn hàng
         </Button>
         {order.orderStatus === "pending" && (
           <Button
@@ -100,7 +106,7 @@ export default function OrderDetailPage() {
             disabled={isCancelling}
             onClick={() => void handleCancelOrder()}
           >
-            {isCancelling ? "Cancelling..." : "Cancel Order"}
+            {isCancelling ? "Đang hủy..." : "Hủy đơn hàng"}
           </Button>
         )}
       </div>
@@ -110,65 +116,137 @@ export default function OrderDetailPage() {
       )}
 
       <SectionHeading
-        eyebrow={`Placed on ${formatDate(order.createdAt)}`}
-        title={`Order Details: ${order.orderCode}`}
-        description="Verify your shipping details, payment history, and items list below."
+        eyebrow={`Đặt ngày ${formatDate(order.createdAt)}`}
+        title={`Đơn hàng ${order.orderCode}`}
+        description="Chi tiết sản phẩm, thông tin giao vận và lịch sử trạng thái đơn hàng."
         rightSlot={
           <div className="flex items-center gap-2">
-            <span className="text-sm font-semibold text-slate">Status:</span>
+            <span className="text-sm font-semibold text-slate">Trạng thái:</span>
             <StatusPill status={order.orderStatus} />
           </div>
         }
       />
 
       <div className="grid gap-6 md:grid-cols-[1.5fr_1fr]">
-        {/* Left Side: Order Items */}
+        {/* Left Side: Order Items & Price Breakdown */}
         <Card className="p-6 space-y-4">
-          <h2 className="font-heading text-lg font-black text-ink">Order Items</h2>
+          <h2 className="font-heading text-lg font-black text-ink">Sản phẩm đã đặt</h2>
           <div className="divide-y divide-slate/10">
-            {order.items?.map((item) => (
-              <div key={item.id} className="flex justify-between py-4 first:pt-0 last:pb-0">
-                <div className="space-y-1">
-                  <p className="font-semibold text-ink text-sm">{item.productNameSnapshot}</p>
-                  <p className="text-xs text-slate">
-                    {formatCurrency(item.unitPriceSnapshot)} x {item.quantity}
+            {order.items?.map((item) => {
+              const variantLabels = item.variantSnapshot
+                ? Object.entries(item.variantSnapshot).map(([k, v]) => `${k}: ${v}`)
+                : [];
+              return (
+                <div key={item.id} className="flex justify-between gap-4 py-4 first:pt-0 last:pb-0">
+                  <div className="space-y-1">
+                    <p className="font-semibold text-ink text-sm">{item.productNameSnapshot}</p>
+                    {variantLabels.length > 0 && (
+                      <p className="text-xs text-slate">{variantLabels.join(" · ")}</p>
+                    )}
+                    {item.skuSnapshot && (
+                      <p className="font-mono text-[11px] text-slate">SKU: {item.skuSnapshot}</p>
+                    )}
+                    <p className="text-xs text-slate">
+                      {formatCurrency(item.unitPriceSnapshot)} × {item.quantity}
+                    </p>
+                  </div>
+                  <p className="font-semibold text-ink text-sm shrink-0 [font-variant-numeric:tabular-nums]">
+                    {formatCurrency(item.subtotal)}
                   </p>
                 </div>
-                <p className="font-semibold text-ink text-sm">{formatCurrency(item.subtotal)}</p>
-              </div>
-            ))}
+              );
+            })}
           </div>
 
-          <div className="border-t border-slate/15 pt-4 flex justify-between items-center">
-            <span className="font-bold text-ink">Total Amount</span>
-            <span className="font-heading text-xl font-black text-ink">{formatCurrency(order.totalAmount)}</span>
+          <div className="border-t border-slate/15 pt-4 space-y-2 text-sm">
+            <div className="flex justify-between text-slate">
+              <span>Tạm tính hàng hóa</span>
+              <span className="font-semibold text-ink [font-variant-numeric:tabular-nums]">
+                {formatCurrency(subtotalAmount)}
+              </span>
+            </div>
+            {discountAmount > 0 && (
+              <div className="flex justify-between text-emerald-700 font-semibold">
+                <span>
+                  Giảm giá{order.couponCodeSnapshot ? ` (${order.couponCodeSnapshot})` : ""}
+                </span>
+                <span className="[font-variant-numeric:tabular-nums]">
+                  -{formatCurrency(discountAmount)}
+                </span>
+              </div>
+            )}
+            <div className="flex justify-between text-slate">
+              <span>Phí vận chuyển ({getShippingMethodLabel(order.shippingMethod)})</span>
+              <span className="font-semibold text-ink [font-variant-numeric:tabular-nums]">
+                {shippingFee === 0 ? "Miễn phí" : formatCurrency(shippingFee)}
+              </span>
+            </div>
+            <div className="border-t border-slate/15 pt-3 flex justify-between items-center">
+              <span className="font-bold text-ink">Tổng thanh toán</span>
+              <span className="font-heading text-xl font-black text-ink [font-variant-numeric:tabular-nums]">
+                {formatCurrency(order.totalAmount)}
+              </span>
+            </div>
           </div>
         </Card>
 
-        {/* Right Side: Shipping and Payment Info */}
-        <div className="space-y-6">
-          <Card className="p-6 space-y-4">
-            <h2 className="font-heading text-lg font-black text-ink">Shipping Address</h2>
-            <div className="space-y-2 text-sm text-slate">
+        {/* Right Side: Shipping, Tracking & Payment Info */}
+        <div className="space-y-5">
+          <Card className="p-6 space-y-3">
+            <h2 className="font-heading text-lg font-black text-ink">Giao hàng & Vận đơn</h2>
+            <div className="space-y-1.5 text-sm text-slate">
               <p className="font-semibold text-ink">{shippingAddress.fullName}</p>
-              <p>Phone: {shippingAddress.phone}</p>
+              <p>SĐT: {shippingAddress.phone}</p>
               <p>
-                {shippingAddress.address}, {shippingAddress.ward}, {shippingAddress.district},{" "}
-                {shippingAddress.city}
+                {[
+                  shippingAddress.address,
+                  shippingAddress.ward,
+                  shippingAddress.district,
+                  shippingAddress.city
+                ]
+                  .filter(Boolean)
+                  .join(", ")}
               </p>
+              <div className="pt-2 mt-2 border-t border-slate/15 space-y-1">
+                <p>
+                  Phương thức:{" "}
+                  <span className="font-semibold text-ink">
+                    {getShippingMethodLabel(order.shippingMethod)}
+                  </span>
+                </p>
+                {order.shippingCarrier && (
+                  <p>
+                    Đơn vị vận chuyển:{" "}
+                    <span className="font-semibold text-ink">{order.shippingCarrier}</span>
+                  </p>
+                )}
+                {order.trackingCode && (
+                  <p>
+                    Mã vận đơn:{" "}
+                    <span className="font-mono font-bold text-[#0071e3]">{order.trackingCode}</span>
+                  </p>
+                )}
+                {order.note && (
+                  <p>
+                    Ghi chú: <span className="italic text-ink">{order.note}</span>
+                  </p>
+                )}
+              </div>
             </div>
           </Card>
 
-          <Card className="p-6 space-y-4">
-            <h2 className="font-heading text-lg font-black text-ink">Payment Information</h2>
+          <Card className="p-6 space-y-3">
+            <h2 className="font-heading text-lg font-black text-ink">Thanh toán</h2>
             <div className="space-y-2 text-sm text-slate">
               <div className="flex justify-between">
-                <span>Method:</span>
+                <span>Phương thức:</span>
                 <span className="font-semibold text-ink">{order.paymentMethod}</span>
               </div>
               <div className="flex justify-between">
-                <span>Status:</span>
-                <span className={`font-semibold uppercase ${order.paymentStatus === "paid" ? "text-emerald-700" : "text-rose-700"}`}>
+                <span>Trạng thái:</span>
+                <span
+                  className={`font-semibold uppercase ${order.paymentStatus === "paid" ? "text-emerald-700" : "text-amber-600"}`}
+                >
                   {order.paymentStatus}
                 </span>
               </div>

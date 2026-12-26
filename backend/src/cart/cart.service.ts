@@ -286,6 +286,8 @@ export class CartService {
               value: vov.optionValue?.value ?? '',
             }));
 
+          const variantImage = variant.imageUrl || primaryImage;
+
           return {
             id: item.id,
             quantity: item.quantity,
@@ -295,13 +297,14 @@ export class CartService {
               price,
               stock: variant.stock,
               status: variant.status,
+              imageUrl: variantImage,
               optionValues,
               product: product
                 ? {
                     id: product.id,
                     name: product.name,
                     basePrice: Number(product.basePrice),
-                    primaryImage,
+                    primaryImage: variantImage,
                   }
                 : null,
             },

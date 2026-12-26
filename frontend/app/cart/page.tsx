@@ -83,6 +83,7 @@ export default function CartPage() {
   const auth = useRequireAuth();
 
   const [cart, setCart] = useState<Cart | null>(null);
+  const [selectedItemIds, setSelectedItemIds] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyItemId, setBusyItemId] = useState<string | null>(null);
@@ -135,6 +136,7 @@ export default function CartPage() {
       try {
         const response = await cartApi.getCart(auth.accessToken!);
         setCart(response);
+        setSelectedItemIds((response.items ?? []).map((it) => it.id));
       } catch (loadError) {
         setError(getErrorMessage(loadError, "Không thể tải giỏ hàng"));
       } finally {
@@ -149,6 +151,11 @@ export default function CartPage() {
     if (!auth.accessToken) return;
     const updated = await cartApi.getCart(auth.accessToken);
     setCart(updated);
+    const validIds = new Set((updated.items ?? []).map((it) => it.id));
+    setSelectedItemIds((prev) => {
+      const kept = prev.filter((id) => validIds.has(id));
+      return kept.length > 0 ? kept : Array.from(validIds);
+    });
   };
 
   const updateQuantity = async (itemId: string, quantity: number) => {
@@ -186,7 +193,10 @@ export default function CartPage() {
     setVoucherMessage(null);
     setError(null);
 
-    const total = Number(cart.totalAmount ?? 0);
+    const selectedSet = new Set(selectedItemIds);
+    const total = (cart.items ?? [])
+      .filter((it) => selectedSet.has(it.id))
+      .reduce((sum, it) => sum + Number(it.subtotal ?? 0), 0);
     const code = rawCode.trim().toUpperCase();
 
     try {
@@ -269,8 +279,29 @@ export default function CartPage() {
   }
 
   const items = cart?.items || [];
-  const subtotal = Number(cart?.totalAmount ?? 0);
-  const discount = appliedVoucher ? appliedVoucher.discountAmount : 0;
+  const selectedSet = new Set(selectedItemIds);
+  const selectedItems = items.filter((item) => selectedSet.has(item.id));
+  const allSelected = items.length > 0 && selectedItems.length === items.length;
+
+  const toggleSelectAll = () => {
+    if (allSelected) {
+      setSelectedItemIds([]);
+    } else {
+      setSelectedItemIds(items.map((it) => it.id));
+    }
+  };
+
+  const toggleSelectItem = (itemId: string) => {
+    setSelectedItemIds((prev) =>
+      prev.includes(itemId) ? prev.filter((id) => id !== itemId) : [...prev, itemId]
+    );
+  };
+
+  const selectedQuantity = selectedItems.reduce((sum, it) => sum + it.quantity, 0);
+  const subtotal = selectedItems.reduce((sum, it) => sum + Number(it.subtotal ?? 0), 0);
+  const discount = appliedVoucher
+    ? Math.min(appliedVoucher.discountAmount, subtotal)
+    : 0;
   const finalTotal = Math.max(0, subtotal - discount);
 
   return (
@@ -324,17 +355,49 @@ export default function CartPage() {
         <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
           {/* Cart Items List */}
           <div className="space-y-3">
+            <Card className="px-4 py-2.5 flex items-center justify-between text-xs">
+              <label className="flex items-center gap-2.5 font-semibold text-[#1d1d1f] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={allSelected}
+                  onChange={toggleSelectAll}
+                  className="h-4 w-4 rounded accent-[#0071e3]"
+                />
+                <span>
+                  Chọn tất cả ({selectedItems.length}/{items.length} sản phẩm)
+                </span>
+              </label>
+              <span className="text-[#86868b]">
+                Các sản phẩm không chọn sẽ được giữ lại trong túi
+              </span>
+            </Card>
+
             {items.map((item) => {
               const productName = item.variant?.product?.name || item.product?.name || "Thiết bị Apple";
               const sku = item.variant?.sku || "SKU-N/A";
               const unitPrice = Number(item.variant?.price || item.product?.price || 0);
+              const optionTags = item.variant?.optionValues ?? [];
+              const isChecked = selectedSet.has(item.id);
               const imgUrl =
+                item.variant?.imageUrl ||
                 item.variant?.product?.primaryImage ||
                 item.product?.primaryImage ||
                 "https://images.unsplash.com/photo-1695048133142-1a20484d2569?w=300";
 
               return (
-                <Card key={item.id} className="p-4 flex flex-col sm:flex-row items-center gap-4">
+                <Card
+                  key={item.id}
+                  className={`p-4 flex flex-col sm:flex-row items-center gap-4 transition ${
+                    isChecked ? "border-black/[0.1]" : "opacity-65"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    aria-label={`Chọn ${productName}`}
+                    checked={isChecked}
+                    onChange={() => toggleSelectItem(item.id)}
+                    className="h-4 w-4 shrink-0 rounded accent-[#0071e3] cursor-pointer"
+                  />
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={imgUrl}
@@ -344,6 +407,18 @@ export default function CartPage() {
 
                   <div className="flex-1 min-w-0 space-y-1 text-center sm:text-left">
                     <h2 className="text-sm font-bold text-[#1d1d1f] truncate">{productName}</h2>
+                    {optionTags.length > 0 && (
+                      <div className="flex flex-wrap items-center justify-center sm:justify-start gap-1.5">
+                        {optionTags.map((opt, idx) => (
+                          <span
+                            key={`${opt.optionType}-${opt.value}-${idx}`}
+                            className="inline-flex items-center rounded-full border border-black/[0.08] bg-[#fbfbfd] px-2 py-0.5 text-[10.5px] font-medium text-[#1d1d1f]"
+                          >
+                            {opt.value}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                     <p className="font-mono text-[11px] text-[#86868b]">SKU: {sku}</p>
                     <p className="text-xs font-semibold text-[#1d1d1f] [font-variant-numeric:tabular-nums]">
                       {formatCurrency(unitPrice)}
@@ -552,8 +627,8 @@ export default function CartPage() {
               {/* Price Calculation Summary */}
               <div className="border-t border-black/[0.06] pt-4 space-y-2.5 text-xs text-[#6e6e73]">
                 <div className="flex items-center justify-between">
-                  <span>Số lượng sản phẩm:</span>
-                  <span className="font-semibold text-[#1d1d1f]">{cart?.totalItems ?? 0}</span>
+                  <span>Sản phẩm đã chọn:</span>
+                  <span className="font-semibold text-[#1d1d1f]">{selectedQuantity}</span>
                 </div>
                 <div className="flex items-center justify-between">
                   <span>Tạm tính:</span>
@@ -585,17 +660,26 @@ export default function CartPage() {
 
               <Button
                 size="lg"
+                disabled={selectedItems.length === 0}
                 className="w-full text-sm font-semibold rounded-full"
                 onClick={() => {
+                  if (selectedItems.length === 0) return;
                   if (appliedVoucher) {
                     sessionStorage.setItem("om_applied_voucher", JSON.stringify(appliedVoucher));
                   } else {
                     sessionStorage.removeItem("om_applied_voucher");
                   }
+                  sessionStorage.removeItem("om_buy_now_item");
+                  sessionStorage.setItem(
+                    "om_checkout_cart_item_ids",
+                    JSON.stringify(selectedItems.map((it) => it.id))
+                  );
                   router.push("/checkout");
                 }}
               >
-                Tiến hành đặt hàng
+                {selectedItems.length === 0
+                  ? "Chọn sản phẩm để đặt hàng"
+                  : `Tiến hành đặt hàng (${selectedItems.length} mục)`}
               </Button>
             </Card>
           </div>

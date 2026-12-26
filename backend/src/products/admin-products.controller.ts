@@ -1,10 +1,12 @@
 import {
   Controller,
+  Get,
   Post,
   Put,
   Delete,
   Body,
   Param,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -17,7 +19,12 @@ import { ProductsService } from './products.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
-import { CreateProductDto, UpdateProductDto, AddProductImageDto } from './dto';
+import {
+  CreateProductDto,
+  UpdateProductDto,
+  AddProductImageDto,
+  GetProductsDto,
+} from './dto';
 import { GenerateVariantsDto } from './dto/generate-variants.dto';
 import { UpdateVariantDto } from './dto/update-variant.dto';
 
@@ -28,6 +35,21 @@ import { UpdateVariantDto } from './dto/update-variant.dto';
 @Roles('admin')
 export class AdminProductsController {
   constructor(private readonly productsService: ProductsService) {}
+
+  @Get()
+  @ApiOperation({ summary: 'Lấy toàn bộ sản phẩm cho admin (gồm cả inactive)' })
+  @ApiResponse({ status: 200, description: 'Danh sách sản phẩm' })
+  async findAll(@Query() query: GetProductsDto) {
+    return this.productsService.findAll(query, true);
+  }
+
+  @Get(':id')
+  @ApiOperation({ summary: 'Lấy chi tiết sản phẩm cho admin (gồm cả variant inactive)' })
+  @ApiResponse({ status: 200, description: 'Chi tiết sản phẩm và toàn bộ biến thể' })
+  @ApiResponse({ status: 404, description: 'Sản phẩm không tồn tại' })
+  async findOne(@Param('id') id: string) {
+    return this.productsService.findOne(id, true);
+  }
 
   @Post()
   @ApiOperation({ summary: 'Tạo sản phẩm mới (không cần giá/stock)' })

@@ -11,6 +11,16 @@ type ProductCardProps = {
 
 export function ProductCard({ product }: ProductCardProps) {
   const displayPrice = product.basePrice ?? product.price ?? 0;
+  const hasPriceRange =
+    typeof product.maxPrice === "number" && product.maxPrice > displayPrice;
+  const variantCount = product.variantCount ?? 0;
+  const totalStock = product.stock;
+  const isOutOfStock = typeof totalStock === "number" && variantCount > 0 && totalStock <= 0;
+
+  const swatches =
+    product.colorSwatches && product.colorSwatches.length > 0
+      ? product.colorSwatches
+      : (product.colors ?? []).map((colorCode) => ({ name: colorCode, colorCode }));
 
   return (
     <Card className="group flex h-full flex-col overflow-hidden p-0 transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_12px_32px_rgba(0,0,0,0.08)] bg-white border border-black/[0.08] rounded-[18px]">
@@ -28,24 +38,37 @@ export function ProductCard({ product }: ProductCardProps) {
               Chưa có hình ảnh
             </div>
           )}
+
+          {isOutOfStock ? (
+            <span className="absolute top-3 right-3 rounded-full bg-[#1d1d1f]/80 px-2.5 py-0.5 text-[10px] font-semibold text-white backdrop-blur-sm">
+              Tạm hết hàng
+            </span>
+          ) : variantCount > 1 ? (
+            <span className="absolute top-3 right-3 rounded-full border border-black/[0.06] bg-white/90 px-2.5 py-0.5 text-[10px] font-semibold text-[#6e6e73] backdrop-blur-sm">
+              {variantCount} cấu hình
+            </span>
+          ) : null}
         </div>
       </Link>
 
       <div className="flex flex-1 flex-col p-4">
         {/* Category & Color Swatches */}
         <div className="flex items-center justify-between gap-2">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-[#86868b]">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-[#86868b] truncate">
             {product.category?.name ?? "Thiết bị"}
           </div>
 
-          {/* Available Color Swatches */}
-          {product.colors && product.colors.length > 0 && (
-            <div className="flex items-center gap-1.5" title={`${product.colors.length} màu sắc có sẵn`}>
-              {product.colors.map((color, idx) => (
+          {swatches.length > 0 && (
+            <div
+              className="flex items-center gap-1.5 shrink-0"
+              title={`${swatches.length} màu sắc có sẵn`}
+            >
+              {swatches.slice(0, 6).map((swatch, idx) => (
                 <span
-                  key={idx}
-                  className="h-2.5 w-2.5 rounded-full border border-black/15 shadow-inner transition-transform hover:scale-125"
-                  style={{ backgroundColor: color }}
+                  key={`${swatch.colorCode}-${idx}`}
+                  title={swatch.name}
+                  className="h-2.5 w-2.5 rounded-full border border-black/20 shadow-inner transition-transform hover:scale-125"
+                  style={{ backgroundColor: swatch.colorCode }}
                 />
               ))}
             </div>
@@ -63,14 +86,16 @@ export function ProductCard({ product }: ProductCardProps) {
 
         <div className="mt-auto pt-3 flex items-center justify-between border-t border-black/[0.06]">
           <div>
-            <div className="text-[11px] font-medium text-[#86868b]">Giá từ</div>
+            <div className="text-[11px] font-medium text-[#86868b]">
+              {hasPriceRange ? "Giá từ" : "Giá bán"}
+            </div>
             <div className="text-[16px] font-bold tracking-tight text-[#1d1d1f] [font-variant-numeric:tabular-nums]">
               {formatCurrency(displayPrice)}
             </div>
           </div>
           <Link href={`/products/${product.id}`}>
             <Button size="sm" variant="secondary" className="text-xs rounded-full px-3.5">
-              Cấu hình →
+              {variantCount > 1 ? "Cấu hình →" : "Xem →"}
             </Button>
           </Link>
         </div>

@@ -5,7 +5,8 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, DataSource } from 'typeorm';
+import { Repository, DataSource, EntityManager } from 'typeorm';
+import * as crypto from 'crypto';
 import { Order, OrderItem, OrderStatusHistory } from './entities';
 import { Cart } from '../cart/entities';
 import { CartItem } from '../cart/entities/cart-item.entity';
@@ -53,328 +54,458 @@ export class OrdersService {
 
   private readonly context = 'OrdersService';
 
+  // Shipping fee rules (VNĐ)
+  private static readonly FREE_STANDARD_SHIPPING_THRESHOLD = 5_000_000;
+  private static readonly STANDARD_SHIPPING_FEE = 30_000;
+  private static readonly EXPRESS_DISCOUNT_THRESHOLD = 20_000_000;
+  private static readonly EXPRESS_SHIPPING_FEE = 80_000;
+  private static readonly EXPRESS_DISCOUNTED_FEE = 40_000;
+
   /**
-   * Generate unique order code: ORD-YYYYMMDD-XXXX
+   * Tính phí vận chuyển dựa trên phương thức giao và tạm tính hàng hóa
    */
-  private async generateOrderCode(): Promise<string> {
+  static calculateShippingFee(
+    method: 'standard' | 'express',
+    subtotalAmount: number,
+  ): number {
+    if (method === 'express') {
+      return subtotalAmount >= OrdersService.EXPRESS_DISCOUNT_THRESHOLD
+        ? OrdersService.EXPRESS_DISCOUNTED_FEE
+        : OrdersService.EXPRESS_SHIPPING_FEE;
+    }
+
+    return subtotalAmount >= OrdersService.FREE_STANDARD_SHIPPING_THRESHOLD
+      ? 0
+      : OrdersService.STANDARD_SHIPPING_FEE;
+  }
+
+  /**
+   * Sinh mã đơn hàng an toàn đồng thời (không dùng COUNT(*) tránh race condition):
+   * ORD-YYYYMMDD-XXXXXX (6 ký tự hex ngẫu nhiên = 16.7 triệu tổ hợp/ngày)
+   */
+  private async generateOrderCode(manager?: EntityManager): Promise<string> {
     const today = new Date();
     const dateStr = today.toISOString().slice(0, 10).replace(/-/g, '');
+    const repo = manager
+      ? manager.getRepository(Order)
+      : this.orderRepository;
 
-    // Đếm số đơn hàng trong ngày để tạo sequence
-    const count = await this.orderRepository
-      .createQueryBuilder('order')
-      .where('DATE(order.createdAt) = CURDATE()')
-      .getCount();
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const randomSuffix = crypto.randomBytes(3).toString('hex').toUpperCase();
+      const candidate = `ORD-${dateStr}-${randomSuffix}`;
+      if (!repo || typeof repo.findOne !== 'function') {
+        return candidate;
+      }
+      const existing = await repo.findOne({
+        where: { orderCode: candidate },
+        select: ['id'],
+      });
+      if (!existing) {
+        return candidate;
+      }
+    }
 
-    const sequence = String(count + 1).padStart(4, '0');
-    return `ORD-${dateStr}-${sequence}`;
+    // Fallback siêu hiếm nếu cả 5 lần đều trùng
+    const fallback = crypto.randomBytes(4).toString('hex').toUpperCase();
+    return `ORD-${dateStr}-${fallback}`;
+  }
+
+  /**
+   * Sinh mã vận đơn tự động khi chuyển sang trạng thái shipping
+   */
+  private generateTrackingCode(): string {
+    const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    const suffix = crypto.randomBytes(3).toString('hex').toUpperCase();
+    return `OMX-${dateStr}-${suffix}`;
   }
 
   /**
    * API 18/37: POST /orders [MVP] ⭐
-   * Tạo đơn hàng từ giỏ hàng
-   *
-   * Flow:
-   * 1. Validate cart not empty
-   * 2. Start Transaction
-   * 3. For each cart item: Check stock with FOR UPDATE lock
-   * 4. Generate order code
-   * 5. Create order + order items (with snapshots)
-   * 6. Update stock (atomic)
-   * 7. Create status history
-   * 8. Clear cart
-   * 9. Commit Transaction
+   * Tạo đơn hàng từ giỏ hàng, một phần giỏ hàng (cartItemIds), hoặc Mua ngay (buyNowItem).
+   * Hỗ trợ Idempotency-Key chống tạo trùng đơn hàng khi bấm đúp / retry.
    */
-  async createOrder(userId: string, dto: CreateOrderDto): Promise<any> {
-    return await this.dataSource.transaction(async (manager) => {
-      // 1. Lấy cart với items.variant (không còn items.product)
-      const cart = await manager.findOne(Cart, {
-        where: { user: { id: userId } },
-        relations: [
-          'items',
-          'items.variant',
-          'items.variant.product',
-          'items.variant.optionValues',
-          'items.variant.optionValues.optionValue',
-          'items.variant.optionValues.optionValue.optionType',
-        ],
-      });
+  async createOrder(
+    userId: string,
+    dto: CreateOrderDto,
+    idempotencyKeyHeader?: string,
+  ): Promise<any> {
+    const effectiveIdempotencyKey =
+      (idempotencyKeyHeader || dto.idempotencyKey)?.trim() || null;
 
-      // Validate cart not empty
-      if (!cart || !cart.items || cart.items.length === 0) {
-        throw new BadRequestException({
-          statusCode: 400,
-          errorCode: 'ORDER_CART_EMPTY',
-          message: 'Giỏ hàng trống, không thể đặt hàng',
-        });
-      }
-
-      // 2. Validate stock variant với FOR UPDATE lock + tính tổng tiền
-      let totalAmount = 0;
-      const orderItemsData: {
-        variant: ProductVariant;
-        productNameSnapshot: string;
-        skuSnapshot: string;
-        variantSnapshot: Record<string, string>;
-        unitPriceSnapshot: number;
-        quantity: number;
-        subtotal: number;
-      }[] = [];
-
-      for (const cartItem of cart.items) {
-        if (!cartItem.variant) {
-          throw new BadRequestException({
-            statusCode: 400,
-            errorCode: 'ORDER_VARIANT_NOT_FOUND',
-            message: 'Một sản phẩm trong giỏ hàng không còn tồn tại',
+    try {
+      return await this.dataSource.transaction(async (manager) => {
+        // 0. Kiểm tra Idempotency-Key nếu có
+        if (effectiveIdempotencyKey) {
+          const existingIdempotentOrder = await manager.findOne(Order, {
+            where: {
+              user: { id: userId },
+              idempotencyKey: effectiveIdempotencyKey,
+            },
+            relations: ['items', 'items.variant', 'items.variant.product'],
           });
-        }
 
-        // Lock variant row với FOR UPDATE
-        const variant = await manager.findOne(ProductVariant, {
-          where: { id: cartItem.variant.id },
-          relations: [
-            'product',
-            'optionValues',
-            'optionValues.optionValue',
-            'optionValues.optionValue.optionType',
-          ],
-          lock: { mode: 'pessimistic_write' },
-        });
-
-        if (!variant || !variant.product) {
-          throw new BadRequestException({
-            statusCode: 400,
-            errorCode: 'ORDER_VARIANT_NOT_FOUND',
-            message: `Sản phẩm (variant: ${cartItem.variant.id}) không còn tồn tại`,
-          });
-        }
-
-        if (variant.status !== 'active') {
-          throw new BadRequestException({
-            statusCode: 400,
-            errorCode: 'ORDER_VARIANT_INACTIVE',
-            message: `Sản phẩm "${variant.product.name}" hiện không còn bán`,
-          });
-        }
-
-        // Check stock
-        if (variant.stock < cartItem.quantity) {
-          throw new BadRequestException({
-            statusCode: 400,
-            errorCode: 'CART_OUT_OF_STOCK',
-            message: `Sản phẩm "${variant.product.name}" (${variant.sku}) chỉ còn ${variant.stock} trong kho (yêu cầu ${cartItem.quantity})`,
-          });
-        }
-
-        // Build variantSnapshot: { "Màu sắc": "Xanh Titan", "Dung lượng": "256GB" }
-        const variantSnapshot: Record<string, string> = {};
-        for (const vov of variant.optionValues ?? []) {
-          if (vov.optionValue?.optionType?.name) {
-            variantSnapshot[vov.optionValue.optionType.name] =
-              vov.optionValue.value;
-          }
-        }
-
-        const unitPriceSnapshot = Number(variant.price);
-        const subtotal = unitPriceSnapshot * cartItem.quantity;
-        totalAmount += subtotal;
-
-        orderItemsData.push({
-          variant,
-          productNameSnapshot: variant.product.name,
-          skuSnapshot: variant.sku,
-          variantSnapshot,
-          unitPriceSnapshot,
-          quantity: cartItem.quantity,
-          subtotal,
-        });
-
-        // Deduct stock from variant (atomic)
-        await manager
-          .createQueryBuilder()
-          .update(ProductVariant)
-          .set({ stock: () => `stock - ${cartItem.quantity}` })
-          .where('id = :id', { id: variant.id })
-          .execute();
-      }
-
-      // 2.1 Xử lý coupon nếu có
-      let discountAmount = 0;
-      let appliedCoupon: Coupon | null = null;
-
-      if (dto.couponCode) {
-        const code = dto.couponCode.trim().toUpperCase();
-        appliedCoupon = await manager.findOne(Coupon, {
-          where: { code },
-          lock: { mode: 'pessimistic_write' },
-        });
-
-        if (!appliedCoupon) {
-          throw new NotFoundException({
-            statusCode: 404,
-            errorCode: 'COUPON_NOT_FOUND',
-            message: 'Mã giảm giá không tồn tại',
-          });
-        }
-
-        if (!appliedCoupon.isActive) {
-          throw new BadRequestException({
-            statusCode: 400,
-            errorCode: 'COUPON_INACTIVE',
-            message: 'Mã giảm giá hiện không hoạt động',
-          });
-        }
-
-        const now = new Date();
-        if (now < new Date(appliedCoupon.startDate)) {
-          throw new BadRequestException({
-            statusCode: 400,
-            errorCode: 'COUPON_NOT_STARTED',
-            message: 'Mã giảm giá chưa đến thời gian áp dụng',
-          });
-        }
-
-        if (now > new Date(appliedCoupon.endDate)) {
-          throw new BadRequestException({
-            statusCode: 400,
-            errorCode: 'COUPON_EXPIRED',
-            message: 'Mã giảm giá đã hết hạn',
-          });
-        }
-
-        if (
-          appliedCoupon.usageLimit !== null &&
-          appliedCoupon.usageLimit !== undefined &&
-          appliedCoupon.usedCount >= appliedCoupon.usageLimit
-        ) {
-          throw new BadRequestException({
-            statusCode: 400,
-            errorCode: 'COUPON_USAGE_LIMIT_EXCEEDED',
-            message: 'Mã giảm giá đã hết lượt sử dụng',
-          });
-        }
-
-        const minOrderValue = Number(appliedCoupon.minOrderValue || 0);
-        if (totalAmount < minOrderValue) {
-          throw new BadRequestException({
-            statusCode: 400,
-            errorCode: 'COUPON_MIN_ORDER_VALUE',
-            message: `Đơn hàng tối thiểu phải từ ${minOrderValue.toLocaleString()}đ để áp dụng mã giảm giá`,
-          });
-        }
-
-        const userUsageLimit = appliedCoupon.userUsageLimit ?? 1;
-        const userUsageCount = await manager.count(CouponUsage, {
-          where: {
-            coupon: { id: appliedCoupon.id },
-            user: { id: userId },
-          },
-        });
-
-        if (userUsageCount >= userUsageLimit) {
-          throw new BadRequestException({
-            statusCode: 400,
-            errorCode: 'COUPON_USER_LIMIT_EXCEEDED',
-            message: 'Bạn đã hết lượt sử dụng mã giảm giá này',
-          });
-        }
-
-        if (appliedCoupon.discountType === 'percentage') {
-          discountAmount =
-            (totalAmount * Number(appliedCoupon.discountValue)) / 100;
-          if (
-            appliedCoupon.maxDiscountAmount !== null &&
-            appliedCoupon.maxDiscountAmount !== undefined
-          ) {
-            discountAmount = Math.min(
-              discountAmount,
-              Number(appliedCoupon.maxDiscountAmount),
+          if (existingIdempotentOrder) {
+            this.logger.log(
+              `Idempotency hit (${effectiveIdempotencyKey}): trả về đơn đã tạo ${existingIdempotentOrder.orderCode}`,
+              this.context,
             );
+            return this.formatOrderResponse(existingIdempotentOrder);
           }
-        } else {
-          discountAmount = Number(appliedCoupon.discountValue);
         }
 
-        discountAmount = Math.min(discountAmount, totalAmount);
-        discountAmount = Math.max(0, Math.round(discountAmount * 100) / 100);
-      }
+        // 1. Xác định nguồn item cần đặt (Buy Now vs Toàn bộ/Một phần Giỏ hàng)
+        let checkoutRequests: { variantId: string; quantity: number }[] = [];
+        let cartItemsToRemove: CartItem[] = [];
 
-      const finalAmount = Math.max(0, totalAmount - discountAmount);
+        if (dto.buyNowItem) {
+          checkoutRequests = [
+            {
+              variantId: dto.buyNowItem.variantId,
+              quantity: dto.buyNowItem.quantity,
+            },
+          ];
+        } else {
+          const cart = await manager.findOne(Cart, {
+            where: { user: { id: userId } },
+            relations: [
+              'items',
+              'items.variant',
+              'items.variant.product',
+              'items.variant.optionValues',
+              'items.variant.optionValues.optionValue',
+              'items.variant.optionValues.optionValue.optionType',
+            ],
+          });
 
-      // 3. Generate order code
-      const orderCode = await this.generateOrderCode();
+          if (!cart || !cart.items || cart.items.length === 0) {
+            throw new BadRequestException({
+              statusCode: 400,
+              errorCode: 'ORDER_CART_EMPTY',
+              message: 'Giỏ hàng trống, không thể đặt hàng',
+            });
+          }
 
-      // 4. Create order
-      const order = manager.create(Order, {
-        orderCode,
-        user: { id: userId },
-        totalAmount: finalAmount,
-        discountAmount,
-        couponCodeSnapshot: appliedCoupon ? appliedCoupon.code : null,
-        shippingAddress: dto.shippingAddress,
-        paymentMethod: dto.paymentMethod || 'COD',
-        paymentStatus: 'pending',
-        orderStatus: 'pending',
-      });
+          if (dto.cartItemIds && dto.cartItemIds.length > 0) {
+            const selectedSet = new Set(dto.cartItemIds);
+            cartItemsToRemove = cart.items.filter((item) =>
+              selectedSet.has(item.id),
+            );
+            if (cartItemsToRemove.length === 0) {
+              throw new BadRequestException({
+                statusCode: 400,
+                errorCode: 'ORDER_SELECTED_ITEMS_NOT_FOUND',
+                message: 'Không tìm thấy sản phẩm đã chọn trong giỏ hàng',
+              });
+            }
+          } else {
+            cartItemsToRemove = cart.items;
+          }
 
-      const savedOrder = await manager.save(order);
+          for (const cartItem of cartItemsToRemove) {
+            if (!cartItem.variant) {
+              throw new BadRequestException({
+                statusCode: 400,
+                errorCode: 'ORDER_VARIANT_NOT_FOUND',
+                message: 'Một sản phẩm trong giỏ hàng không còn tồn tại',
+              });
+            }
+            checkoutRequests.push({
+              variantId: cartItem.variant.id,
+              quantity: cartItem.quantity,
+            });
+          }
+        }
 
-      // Cập nhật usedCount của coupon và ghi nhận CouponUsage
-      if (appliedCoupon) {
-        appliedCoupon.usedCount += 1;
-        await manager.save(appliedCoupon);
+        // 2. Validate stock variant với FOR UPDATE lock + tính tạm tính hàng hóa
+        let subtotalAmount = 0;
+        const orderItemsData: {
+          variant: ProductVariant;
+          productNameSnapshot: string;
+          skuSnapshot: string;
+          variantSnapshot: Record<string, string>;
+          unitPriceSnapshot: number;
+          quantity: number;
+          subtotal: number;
+        }[] = [];
 
-        const couponUsage = manager.create(CouponUsage, {
-          coupon: appliedCoupon,
-          user: { id: userId } as User,
-          order: savedOrder,
-          usedAt: new Date(),
+        for (const reqItem of checkoutRequests) {
+          const variant = await manager.findOne(ProductVariant, {
+            where: { id: reqItem.variantId },
+            relations: [
+              'product',
+              'optionValues',
+              'optionValues.optionValue',
+              'optionValues.optionValue.optionType',
+            ],
+            lock: { mode: 'pessimistic_write' },
+          });
+
+          if (!variant || !variant.product) {
+            throw new BadRequestException({
+              statusCode: 400,
+              errorCode: 'ORDER_VARIANT_NOT_FOUND',
+              message: `Sản phẩm (variant: ${reqItem.variantId}) không còn tồn tại`,
+            });
+          }
+
+          if (variant.status !== 'active') {
+            throw new BadRequestException({
+              statusCode: 400,
+              errorCode: 'ORDER_VARIANT_INACTIVE',
+              message: `Sản phẩm "${variant.product.name}" hiện không còn bán`,
+            });
+          }
+
+          if (variant.stock < reqItem.quantity) {
+            throw new BadRequestException({
+              statusCode: 400,
+              errorCode: 'CART_OUT_OF_STOCK',
+              message: `Sản phẩm "${variant.product.name}" (${variant.sku}) chỉ còn ${variant.stock} trong kho (yêu cầu ${reqItem.quantity})`,
+            });
+          }
+
+          const variantSnapshot: Record<string, string> = {};
+          for (const vov of variant.optionValues ?? []) {
+            if (vov.optionValue?.optionType?.name) {
+              variantSnapshot[vov.optionValue.optionType.name] =
+                vov.optionValue.value;
+            }
+          }
+
+          const unitPriceSnapshot = Number(variant.price);
+          const subtotal = unitPriceSnapshot * reqItem.quantity;
+          subtotalAmount += subtotal;
+
+          orderItemsData.push({
+            variant,
+            productNameSnapshot: variant.product.name,
+            skuSnapshot: variant.sku,
+            variantSnapshot,
+            unitPriceSnapshot,
+            quantity: reqItem.quantity,
+            subtotal,
+          });
+
+          await manager
+            .createQueryBuilder()
+            .update(ProductVariant)
+            .set({ stock: () => `stock - ${reqItem.quantity}` })
+            .where('id = :id', { id: variant.id })
+            .execute();
+        }
+
+        // 2.1 Xử lý coupon nếu có (tính trên subtotalAmount)
+        let discountAmount = 0;
+        let appliedCoupon: Coupon | null = null;
+
+        if (dto.couponCode) {
+          const code = dto.couponCode.trim().toUpperCase();
+          appliedCoupon = await manager.findOne(Coupon, {
+            where: { code },
+            lock: { mode: 'pessimistic_write' },
+          });
+
+          if (!appliedCoupon) {
+            throw new NotFoundException({
+              statusCode: 404,
+              errorCode: 'COUPON_NOT_FOUND',
+              message: 'Mã giảm giá không tồn tại',
+            });
+          }
+
+          if (!appliedCoupon.isActive) {
+            throw new BadRequestException({
+              statusCode: 400,
+              errorCode: 'COUPON_INACTIVE',
+              message: 'Mã giảm giá hiện không hoạt động',
+            });
+          }
+
+          const now = new Date();
+          if (now < new Date(appliedCoupon.startDate)) {
+            throw new BadRequestException({
+              statusCode: 400,
+              errorCode: 'COUPON_NOT_STARTED',
+              message: 'Mã giảm giá chưa đến thời gian áp dụng',
+            });
+          }
+
+          if (now > new Date(appliedCoupon.endDate)) {
+            throw new BadRequestException({
+              statusCode: 400,
+              errorCode: 'COUPON_EXPIRED',
+              message: 'Mã giảm giá đã hết hạn',
+            });
+          }
+
+          if (
+            appliedCoupon.usageLimit !== null &&
+            appliedCoupon.usageLimit !== undefined &&
+            appliedCoupon.usedCount >= appliedCoupon.usageLimit
+          ) {
+            throw new BadRequestException({
+              statusCode: 400,
+              errorCode: 'COUPON_USAGE_LIMIT_EXCEEDED',
+              message: 'Mã giảm giá đã hết lượt sử dụng',
+            });
+          }
+
+          const minOrderValue = Number(appliedCoupon.minOrderValue || 0);
+          if (subtotalAmount < minOrderValue) {
+            throw new BadRequestException({
+              statusCode: 400,
+              errorCode: 'COUPON_MIN_ORDER_VALUE',
+              message: `Đơn hàng tối thiểu phải từ ${minOrderValue.toLocaleString()}đ để áp dụng mã giảm giá`,
+            });
+          }
+
+          const userUsageLimit = appliedCoupon.userUsageLimit ?? 1;
+          const userUsageCount = await manager.count(CouponUsage, {
+            where: {
+              coupon: { id: appliedCoupon.id },
+              user: { id: userId },
+            },
+          });
+
+          if (userUsageCount >= userUsageLimit) {
+            throw new BadRequestException({
+              statusCode: 400,
+              errorCode: 'COUPON_USER_LIMIT_EXCEEDED',
+              message: 'Bạn đã hết lượt sử dụng mã giảm giá này',
+            });
+          }
+
+          if (appliedCoupon.discountType === 'percentage') {
+            discountAmount =
+              (subtotalAmount * Number(appliedCoupon.discountValue)) / 100;
+            if (
+              appliedCoupon.maxDiscountAmount !== null &&
+              appliedCoupon.maxDiscountAmount !== undefined
+            ) {
+              discountAmount = Math.min(
+                discountAmount,
+                Number(appliedCoupon.maxDiscountAmount),
+              );
+            }
+          } else {
+            discountAmount = Number(appliedCoupon.discountValue);
+          }
+
+          discountAmount = Math.min(discountAmount, subtotalAmount);
+          discountAmount = Math.max(0, Math.round(discountAmount * 100) / 100);
+        }
+
+        // 2.2 Tính phí vận chuyển
+        const shippingMethod: 'standard' | 'express' =
+          dto.shippingMethod === 'express' ? 'express' : 'standard';
+        const shippingFee = OrdersService.calculateShippingFee(
+          shippingMethod,
+          subtotalAmount,
+        );
+
+        const finalAmount =
+          Math.max(0, subtotalAmount - discountAmount) + shippingFee;
+
+        // 3. Sinh mã đơn hàng an toàn đồng thời
+        const orderCode = await this.generateOrderCode(manager);
+
+        // 4. Tạo đơn hàng
+        const order = manager.create(Order, {
+          orderCode,
+          user: { id: userId },
+          subtotalAmount,
+          totalAmount: finalAmount,
+          discountAmount,
+          couponCodeSnapshot: appliedCoupon ? appliedCoupon.code : null,
+          shippingMethod,
+          shippingFee,
+          note: dto.note?.trim() || null,
+          idempotencyKey: effectiveIdempotencyKey,
+          shippingAddress: dto.shippingAddress,
+          paymentMethod: dto.paymentMethod || 'COD',
+          paymentStatus: 'pending',
+          orderStatus: 'pending',
         });
-        await manager.save(couponUsage);
-      }
 
-      // 5. Create order items with snapshots (variant-aware)
-      for (const itemData of orderItemsData) {
-        const orderItem = manager.create(OrderItem, {
+        const savedOrder = await manager.save(order);
+
+        if (appliedCoupon) {
+          appliedCoupon.usedCount += 1;
+          await manager.save(appliedCoupon);
+
+          const couponUsage = manager.create(CouponUsage, {
+            coupon: appliedCoupon,
+            user: { id: userId } as User,
+            order: savedOrder,
+            usedAt: new Date(),
+          });
+          await manager.save(couponUsage);
+        }
+
+        // 5. Tạo OrderItems kèm snapshots
+        for (const itemData of orderItemsData) {
+          const orderItem = manager.create(OrderItem, {
+            order: { id: savedOrder.id } as Order,
+            variant: { id: itemData.variant.id } as ProductVariant,
+            productNameSnapshot: itemData.productNameSnapshot,
+            skuSnapshot: itemData.skuSnapshot,
+            variantSnapshot: itemData.variantSnapshot,
+            unitPriceSnapshot: itemData.unitPriceSnapshot,
+            quantity: itemData.quantity,
+            subtotal: itemData.subtotal,
+          });
+          await manager.save(orderItem);
+        }
+
+        // 6. Lưu lịch sử trạng thái
+        const statusHistory = manager.create(OrderStatusHistory, {
           order: { id: savedOrder.id } as Order,
-          variant: { id: itemData.variant.id } as ProductVariant,
-          productNameSnapshot: itemData.productNameSnapshot,
-          skuSnapshot: itemData.skuSnapshot,
-          variantSnapshot: itemData.variantSnapshot,
-          unitPriceSnapshot: itemData.unitPriceSnapshot,
-          quantity: itemData.quantity,
-          subtotal: itemData.subtotal,
+          fromStatus: 'pending',
+          toStatus: 'pending',
+          note: dto.buyNowItem
+            ? 'Đơn hàng được tạo (Mua ngay)'
+            : 'Đơn hàng được tạo',
+          changedBy: userId,
         });
-        await manager.save(orderItem);
+        await manager.save(statusHistory);
+
+        // 7. Chỉ xóa các item đã thanh toán khỏi giỏ (giữ nguyên item không chọn hoặc khi Buy Now)
+        if (cartItemsToRemove.length > 0) {
+          await manager.remove(cartItemsToRemove);
+        }
+
+        // 8. Trả về đơn hàng vừa tạo
+        const createdOrder = await manager.findOne(Order, {
+          where: { id: savedOrder.id },
+          relations: ['items', 'items.variant', 'items.variant.product'],
+        });
+
+        this.logger.log(
+          `Đơn hàng được tạo: ${createdOrder!.orderCode} - userId=${userId} - ${orderItemsData.length} SKU - Ship: ${shippingMethod} (${shippingFee.toLocaleString()}đ) - Tổng: ${finalAmount.toLocaleString()}đ`,
+          this.context,
+        );
+
+        return this.formatOrderResponse(createdOrder!);
+      });
+    } catch (error: any) {
+      // Xử lý race condition trùng Idempotency-Key ở mức DB unique index
+      if (
+        effectiveIdempotencyKey &&
+        (error?.code === 'ER_DUP_ENTRY' || error?.errno === 1062)
+      ) {
+        const existing = await this.orderRepository.findOne({
+          where: {
+            user: { id: userId },
+            idempotencyKey: effectiveIdempotencyKey,
+          },
+          relations: ['items', 'items.variant', 'items.variant.product'],
+        });
+        if (existing) {
+          return this.formatOrderResponse(existing);
+        }
       }
-
-      // 6. Create status history
-      const statusHistory = manager.create(OrderStatusHistory, {
-        order: { id: savedOrder.id } as Order,
-        fromStatus: 'pending',
-        toStatus: 'pending',
-        note: 'Đơn hàng được tạo',
-        changedBy: userId,
-      });
-      await manager.save(statusHistory);
-
-      // 7. Clear cart
-      await manager.remove(cart.items);
-
-      // 8. Return created order
-      const createdOrder = await manager.findOne(Order, {
-        where: { id: savedOrder.id },
-        relations: ['items', 'items.variant', 'items.variant.product'],
-      });
-
-      this.logger.log(
-        `Đơn hàng được tạo: ${createdOrder!.orderCode} - userId=${userId} - ${orderItemsData.length} variants - Tổng: ${totalAmount.toLocaleString()}đ`,
-        this.context,
-      );
-
-      return this.formatOrderResponse(createdOrder!);
-    });
+      throw error;
+    }
   }
 
   /**
@@ -410,9 +541,14 @@ export class OrdersService {
       data: orders.map((order) => ({
         id: order.id,
         orderCode: order.orderCode,
+        subtotalAmount: Number(order.subtotalAmount ?? order.totalAmount),
         totalAmount: Number(order.totalAmount),
         discountAmount: Number(order.discountAmount ?? 0),
         couponCodeSnapshot: order.couponCodeSnapshot ?? null,
+        shippingMethod: order.shippingMethod || 'standard',
+        shippingFee: Number(order.shippingFee ?? 0),
+        shippingCarrier: order.shippingCarrier ?? null,
+        trackingCode: order.trackingCode ?? null,
         paymentMethod: order.paymentMethod,
         paymentStatus: order.paymentStatus,
         orderStatus: order.orderStatus,
@@ -689,9 +825,14 @@ export class OrdersService {
       data: orders.map((order) => ({
         id: order.id,
         orderCode: order.orderCode,
+        subtotalAmount: Number(order.subtotalAmount ?? order.totalAmount),
         totalAmount: Number(order.totalAmount),
         discountAmount: Number(order.discountAmount ?? 0),
         couponCodeSnapshot: order.couponCodeSnapshot ?? null,
+        shippingMethod: order.shippingMethod || 'standard',
+        shippingFee: Number(order.shippingFee ?? 0),
+        shippingCarrier: order.shippingCarrier ?? null,
+        trackingCode: order.trackingCode ?? null,
         paymentMethod: order.paymentMethod,
         paymentStatus: order.paymentStatus,
         orderStatus: order.orderStatus,
@@ -768,12 +909,27 @@ export class OrdersService {
    * Format order response
    */
   private formatOrderResponse(order: Order): any {
+    const itemsSubtotal = (order.items ?? []).reduce(
+      (sum, item) => sum + Number(item.subtotal ?? 0),
+      0,
+    );
+    const subtotalAmount =
+      Number(order.subtotalAmount ?? 0) > 0
+        ? Number(order.subtotalAmount)
+        : itemsSubtotal || Number(order.totalAmount);
+
     return {
       id: order.id,
       orderCode: order.orderCode,
+      subtotalAmount,
       totalAmount: Number(order.totalAmount),
       discountAmount: Number(order.discountAmount ?? 0),
       couponCodeSnapshot: order.couponCodeSnapshot ?? null,
+      shippingMethod: order.shippingMethod || 'standard',
+      shippingFee: Number(order.shippingFee ?? 0),
+      shippingCarrier: order.shippingCarrier ?? null,
+      trackingCode: order.trackingCode ?? null,
+      note: order.note ?? null,
       shippingAddress: order.shippingAddress,
       paymentMethod: order.paymentMethod,
       paymentStatus: order.paymentStatus,
@@ -842,6 +998,25 @@ export class OrdersService {
 
       const oldStatus = order.orderStatus;
       order.orderStatus = dto.status;
+
+      // Lưu đơn vị vận chuyển & mã vận đơn (tự sinh nếu chuyển sang shipping mà chưa nhập)
+      if (dto.shippingCarrier !== undefined) {
+        order.shippingCarrier = dto.shippingCarrier.trim() || null;
+      }
+      if (dto.trackingCode !== undefined) {
+        order.trackingCode = dto.trackingCode.trim() || null;
+      }
+      if (dto.status === 'shipping') {
+        if (!order.shippingCarrier) {
+          order.shippingCarrier =
+            order.shippingMethod === 'express'
+              ? 'OrderMatrix Express 2H'
+              : 'OrderMatrix Standard';
+        }
+        if (!order.trackingCode) {
+          order.trackingCode = this.generateTrackingCode();
+        }
+      }
 
       // Nếu chuyển sang completed → update paymentStatus
       if (dto.status === 'completed' && order.paymentMethod === 'COD') {

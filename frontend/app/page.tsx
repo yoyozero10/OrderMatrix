@@ -17,7 +17,7 @@ const DEFAULT_FILTERS: ProductFilters = {
 export default function HomePage() {
   const router = useRouter();
 
-  const [filters] = useState<ProductFilters>(DEFAULT_FILTERS);
+  const [filters, setFilters] = useState<ProductFilters>(DEFAULT_FILTERS);
   const [products, setProducts] = useState<ProductListItem[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
@@ -123,6 +123,15 @@ export default function HomePage() {
     void loadProducts();
   }, [filters]);
 
+  const featuredProduct = useMemo(() => {
+    return (
+      products.find((p) => p.name.toLowerCase().includes("iphone 16 pro max")) ||
+      products.find((p) => p.name.toLowerCase().includes("macbook pro")) ||
+      products[0] ||
+      null
+    );
+  }, [products]);
+
   const filteredProducts = useMemo(() => {
     return products.filter((p) => {
       const matchCat =
@@ -220,9 +229,13 @@ export default function HomePage() {
           <Button
             size="sm"
             className="mt-4"
-            onClick={() => router.push("/products/p-iphone15")}
+            onClick={() =>
+              router.push(featuredProduct ? `/products/${featuredProduct.id}` : "/products/p-iphone15")
+            }
           >
-            Xem thử cấu hình iPhone 15 Pro Max →
+            {featuredProduct
+              ? `Xem thử cấu hình ${featuredProduct.name} →`
+              : "Xem thử cấu hình iPhone 16 Pro Max →"}
           </Button>
         </div>
       </section>
@@ -261,29 +274,47 @@ export default function HomePage() {
             ))}
           </div>
 
-          {/* Search Bar */}
-          <div className="relative w-full sm:w-72">
-            <svg
-              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#86868b]"
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
+          {/* Search & Sort Controls */}
+          <div className="flex w-full sm:w-auto items-center gap-2">
+            <select
+              aria-label="Sắp xếp sản phẩm"
+              value={filters.sortBy ?? "newest"}
+              onChange={(e) =>
+                setFilters((prev) => ({
+                  ...prev,
+                  sortBy: e.target.value as ProductFilters["sortBy"]
+                }))
+              }
+              className="h-9 rounded-full border border-black/[0.08] bg-white px-3.5 text-xs font-medium text-[#1d1d1f] focus:border-[#0071e3] focus:outline-none shadow-sm"
             >
-              <circle cx="11" cy="11" r="8" />
-              <line x1="21" y1="21" x2="16.65" y2="16.65" />
-            </svg>
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Tìm kiếm sản phẩm..."
-              className="h-9 w-full rounded-full border border-black/[0.08] bg-white pl-9 pr-4 text-xs text-[#1d1d1f] placeholder:text-[#86868b] focus:border-[#0071e3] focus:outline-none shadow-sm"
-            />
+              <option value="newest">Mới nhất</option>
+              <option value="price_asc">Giá tăng dần</option>
+              <option value="price_desc">Giá giảm dần</option>
+              <option value="name_asc">Tên A–Z</option>
+            </select>
+            <div className="relative flex-1 sm:w-64">
+              <svg
+                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#86868b]"
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <circle cx="11" cy="11" r="8" />
+                <line x1="21" y1="21" x2="16.65" y2="16.65" />
+              </svg>
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Tìm kiếm sản phẩm..."
+                className="h-9 w-full rounded-full border border-black/[0.08] bg-white pl-9 pr-4 text-xs text-[#1d1d1f] placeholder:text-[#86868b] focus:border-[#0071e3] focus:outline-none shadow-sm"
+              />
+            </div>
           </div>
         </div>
 

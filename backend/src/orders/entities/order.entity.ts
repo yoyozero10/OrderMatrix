@@ -6,6 +6,7 @@ import { OrderItem } from './order-item.entity';
 @Entity('orders')
 @Index(['orderStatus'])
 @Index(['createdAt'])
+@Index(['user', 'idempotencyKey'], { unique: true })
 export class Order extends BaseEntity {
   @Column({ unique: true })
   orderCode: string;
@@ -16,6 +17,9 @@ export class Order extends BaseEntity {
   @OneToMany(() => OrderItem, (item) => item.order, { cascade: true })
   items: OrderItem[];
 
+  @Column('decimal', { precision: 14, scale: 2, default: 0 })
+  subtotalAmount: number;
+
   @Column('decimal', { precision: 14, scale: 2 })
   totalAmount: number;
 
@@ -24,6 +28,28 @@ export class Order extends BaseEntity {
 
   @Column('decimal', { precision: 14, scale: 2, default: 0 })
   discountAmount: number;
+
+  @Column({
+    type: 'enum',
+    enum: ['standard', 'express'],
+    default: 'standard',
+  })
+  shippingMethod: string;
+
+  @Column('decimal', { precision: 14, scale: 2, default: 0 })
+  shippingFee: number;
+
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  shippingCarrier?: string | null;
+
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  trackingCode?: string | null;
+
+  @Column({ type: 'varchar', length: 500, nullable: true })
+  note?: string | null;
+
+  @Column({ type: 'varchar', length: 128, nullable: true })
+  idempotencyKey?: string | null;
 
   @Column('json')
   shippingAddress: object;

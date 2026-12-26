@@ -2,6 +2,7 @@ import { apiRequest } from "@/lib/api/client";
 import type {
   AddToCartRequest,
   AddProductImageRequest,
+  AdminOptionType,
   AdminOrderSummary,
   AdminUserDetail,
   AdminUserSummary,
@@ -9,9 +10,10 @@ import type {
   ApplyCouponResponse,
   Cart,
   Category,
-  CompatibilityReport,
   Coupon,
+  CreateAddressRequest,
   CreateOrderRequest,
+  GenerateVariantsRequest,
   LoginRequest,
   LoginResponse,
   Order,
@@ -23,10 +25,11 @@ import type {
   ProductListItem,
   RegisterRequest,
   RegisterResponse,
+  UpdateVariantRequest,
   User,
+  UserAddress,
   UserRole,
-  UserStatus,
-  ValidateSetupRequest
+  UserStatus
 } from "@/lib/api/types";
 
 export const authApi = {
@@ -65,6 +68,38 @@ export const userApi = {
       method: "PUT",
       token,
       body
+    });
+  }
+};
+
+export const addressApi = {
+  getAll(token: string) {
+    return apiRequest<UserAddress[]>("/users/me/addresses", { token });
+  },
+  create(token: string, body: CreateAddressRequest) {
+    return apiRequest<UserAddress>("/users/me/addresses", {
+      method: "POST",
+      token,
+      body
+    });
+  },
+  update(token: string, id: string, body: Partial<CreateAddressRequest>) {
+    return apiRequest<UserAddress>(`/users/me/addresses/${id}`, {
+      method: "PUT",
+      token,
+      body
+    });
+  },
+  setDefault(token: string, id: string) {
+    return apiRequest<UserAddress>(`/users/me/addresses/${id}/default`, {
+      method: "PATCH",
+      token
+    });
+  },
+  remove(token: string, id: string) {
+    return apiRequest<{ message: string }>(`/users/me/addresses/${id}`, {
+      method: "DELETE",
+      token
     });
   }
 };
@@ -115,8 +150,13 @@ export const cartApi = {
 };
 
 export const orderApi = {
-  create(token: string, body: CreateOrderRequest) {
-    return apiRequest<Order>("/orders", { method: "POST", token, body });
+  create(token: string, body: CreateOrderRequest, idempotencyKey?: string) {
+    return apiRequest<Order>("/orders", {
+      method: "POST",
+      token,
+      body,
+      headers: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined
+    });
   },
   getMine(token: string, query?: { page?: number; limit?: number; orderStatus?: string }) {
     return apiRequest<PaginatedResponse<OrderSummary>>("/orders", {
@@ -155,21 +195,41 @@ export const adminApi = {
     token: string,
     id: string,
     status: string,
-    note?: string
+    options?:
+      | string
+      | { note?: string; shippingCarrier?: string; trackingCode?: string }
   ) {
+    const body =
+      typeof options === "string"
+        ? { status, note: options }
+        : {
+            status,
+            ...(options?.note ? { note: options.note } : {}),
+            ...(options?.shippingCarrier
+              ? { shippingCarrier: options.shippingCarrier }
+              : {}),
+            ...(options?.trackingCode ? { trackingCode: options.trackingCode } : {})
+          };
     return apiRequest<Order>(`/admin/orders/${id}/status`, {
       method: "PUT",
       token,
-      body: { status, note }
+      body
     });
+  },
+  getProducts(token: string, filters: ProductFilters = {}) {
+    return apiRequest<PaginatedResponse<ProductListItem>>("/admin/products", {
+      token,
+      query: filters
+    });
+  },
+  getProductById(token: string, id: string) {
+    return apiRequest<ProductDetail>(`/admin/products/${id}`, { token });
   },
   createProduct(
     token: string,
     body: {
       name: string;
       description: string;
-      price: number;
-      stock: number;
       categoryId: string;
       status: "active" | "inactive";
     }
@@ -182,8 +242,6 @@ export const adminApi = {
     body: Partial<{
       name: string;
       description: string;
-      price: number;
-      stock: number;
       categoryId: string;
       status: "active" | "inactive";
     }>
@@ -196,6 +254,31 @@ export const adminApi = {
   },
   deleteProduct(token: string, id: string) {
     return apiRequest<{ message: string }>(`/admin/products/${id}`, {
+      method: "DELETE",
+      token
+    });
+  },
+  generateVariants(token: string, productId: string, body: GenerateVariantsRequest) {
+    return apiRequest<ProductDetail>(`/admin/products/${productId}/variants/generate`, {
+      method: "POST",
+      token,
+      body
+    });
+  },
+  updateVariant(
+    token: string,
+    productId: string,
+    variantId: string,
+    body: UpdateVariantRequest
+  ) {
+    return apiRequest<ProductDetail>(`/admin/products/${productId}/variants/${variantId}`, {
+      method: "PUT",
+      token,
+      body
+    });
+  },
+  deleteVariant(token: string, productId: string, variantId: string) {
+    return apiRequest<ProductDetail>(`/admin/products/${productId}/variants/${variantId}`, {
       method: "DELETE",
       token
     });
@@ -309,14 +392,32 @@ export const adminCouponApi = {
   }
 };
 
-export const compatibilityApi = {
-  validate(body: ValidateSetupRequest) {
-    return apiRequest<CompatibilityReport>("/compatibility/validate", {
+export const adminOptionApi = {
+  getAll(token: string) {
+    return apiRequest<AdminOptionType[]>("/admin/options", { token });
+  },
+  createType(token: string, body: { name: string; displayOrder?: number }) {
+    return apiRequest<AdminOptionType>("/admin/options", {
       method: "POST",
+      token,
       body
     });
   },
-  getRules() {
-    return apiRequest<Record<string, unknown>>("/compatibility/rules");
+  addValue(
+    token: string,
+    typeId: string,
+    body: { value: string; colorCode?: string; displayOrder?: number }
+  ) {
+    return apiRequest(`/admin/options/${typeId}/values`, {
+      method: "POST",
+      token,
+      body
+    });
+  },
+  deleteValue(token: string, typeId: string, valueId: string) {
+    return apiRequest<{ message: string }>(`/admin/options/${typeId}/values/${valueId}`, {
+      method: "DELETE",
+      token
+    });
   }
 };

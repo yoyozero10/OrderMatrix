@@ -4,7 +4,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, SelectQueryBuilder, DataSource } from 'typeorm';
+import { Repository, SelectQueryBuilder, DataSource, In } from 'typeorm';
 import { Product } from './entities/product.entity';
 import { ProductImage } from './entities/product-image.entity';
 import { ProductVariant } from './entities/product-variant.entity';
@@ -56,7 +56,10 @@ export class ProductsService {
    * API 11/37: GET /products [MVP]
    * Lấy danh sách sản phẩm với pagination, search, filter, sort
    */
-  async findAll(query: GetProductsDto): Promise<PaginatedResult<any>> {
+  async findAll(
+    query: GetProductsDto,
+    includeInactive = false,
+  ): Promise<PaginatedResult<any>> {
     const {
       page = 1,
       limit = 10,
@@ -73,8 +76,13 @@ export class ProductsService {
       .leftJoin('product.images', 'image', 'image.isPrimary = :isPrimary', {
         isPrimary: true,
       })
-      .addSelect(['image.id', 'image.imageUrl', 'image.isPrimary'])
-      .where('product.status = :status', { status: 'active' });
+      .addSelect(['image.id', 'image.imageUrl', 'image.isPrimary']);
+
+    if (!includeInactive) {
+      queryBuilder.where('product.status = :status', { status: 'active' });
+    } else {
+      queryBuilder.where('1 = 1');
+    }
 
     // Search by name or description
     if (search) {
@@ -110,23 +118,96 @@ export class ProductsService {
     // Execute query
     const products = await queryBuilder.getMany();
 
+    // Batch-load variants for current page to expose real colors, stock, price range & variant count
+    const productIds = products.map((p) => p.id);
+    const variantsByProduct = new Map<string, ProductVariant[]>();
+
+    if (productIds.length > 0) {
+      const variants = await this.variantRepository.find({
+        where: includeInactive
+          ? { product: { id: In(productIds) } }
+          : { product: { id: In(productIds) }, status: 'active' },
+        relations: [
+          'product',
+          'optionValues',
+          'optionValues.optionValue',
+          'optionValues.optionValue.optionType',
+        ],
+        order: { createdAt: 'ASC' },
+      });
+
+      for (const variant of variants ?? []) {
+        const pid = variant.product?.id;
+        if (!pid) continue;
+        if (!variantsByProduct.has(pid)) {
+          variantsByProduct.set(pid, []);
+        }
+        variantsByProduct.get(pid)!.push(variant);
+      }
+    }
+
     // Format response
-    const data = products.map((product) => ({
-      id: product.id,
-      name: product.name,
-      description: product.description,
-      basePrice: Number(product.basePrice),
-      status: product.status,
-      category: product.category
-        ? {
-            id: product.category.id,
-            name: product.category.name,
+    const data = products.map((product) => {
+      const productVariants = variantsByProduct.get(product.id) ?? [];
+      const activeVariants = productVariants.filter((v) => v.status === 'active');
+      const pricePool = activeVariants
+        .map((v) => Number(v.price))
+        .filter((p) => p > 0);
+      const minPriceVal =
+        pricePool.length > 0 ? Math.min(...pricePool) : Number(product.basePrice);
+      const maxPriceVal =
+        pricePool.length > 0 ? Math.max(...pricePool) : minPriceVal;
+      const totalStock = activeVariants.reduce(
+        (sum, v) => sum + Number(v.stock ?? 0),
+        0,
+      );
+
+      // Deduplicate color swatches in displayOrder
+      const swatchMap = new Map<
+        string,
+        { name: string; colorCode: string; displayOrder: number }
+      >();
+      for (const variant of activeVariants) {
+        for (const vov of variant.optionValues ?? []) {
+          const ov = vov.optionValue;
+          if (ov?.colorCode && !swatchMap.has(ov.id)) {
+            swatchMap.set(ov.id, {
+              name: ov.value,
+              colorCode: ov.colorCode,
+              displayOrder: ov.displayOrder ?? 0,
+            });
           }
-        : null,
-      primaryImage: product.images?.[0]?.imageUrl || null,
-      createdAt: product.createdAt,
-      updatedAt: product.updatedAt,
-    }));
+        }
+      }
+
+      const colorSwatches = Array.from(swatchMap.values())
+        .sort((a, b) => a.displayOrder - b.displayOrder)
+        .map(({ name, colorCode }) => ({ name, colorCode }));
+
+      const colors = Array.from(new Set(colorSwatches.map((s) => s.colorCode)));
+
+      return {
+        id: product.id,
+        name: product.name,
+        description: product.description,
+        basePrice: minPriceVal,
+        maxPrice: maxPriceVal,
+        stock: totalStock,
+        variantCount: productVariants.length,
+        status: product.status,
+        category: product.category
+          ? {
+              id: product.category.id,
+              name: product.category.name,
+            }
+          : null,
+        primaryImage: product.images?.[0]?.imageUrl || null,
+        colors,
+        colorSwatches,
+        createdAt: product.createdAt,
+        updatedAt: product.updatedAt,
+      };
+    });
 
     return {
       data,
@@ -143,7 +224,7 @@ export class ProductsService {
    * API 12/37: GET /products/:id [MVP]
    * Lấy chi tiết sản phẩm với options và variants (Shopee-style)
    */
-  async findOne(id: string): Promise<any> {
+  async findOne(id: string, includeInactive = false): Promise<any> {
     const product = await this.productRepository.findOne({
       where: { id },
       relations: ['category', 'images'],
@@ -157,9 +238,11 @@ export class ProductsService {
       });
     }
 
-    // Load variants với optionValues
+    // Load variants với optionValues (storefront chỉ hiển thị variant active)
     const variants = await this.variantRepository.find({
-      where: { product: { id } },
+      where: includeInactive
+        ? { product: { id } }
+        : { product: { id }, status: 'active' },
       relations: [
         'optionValues',
         'optionValues.optionValue',
@@ -172,7 +255,7 @@ export class ProductsService {
     const sortedImages =
       product.images?.sort((a, b) => a.displayOrder - b.displayOrder) || [];
 
-    // Build options[] grouped by optionType
+    // Build options[] grouped by optionType (per-product imageUrl derived from product's own variants)
     const optionsMap = new Map<
       string,
       {
@@ -199,14 +282,19 @@ export class ProductsService {
         }
 
         const typeEntry = optionsMap.get(typeId)!;
+        const isColorOption = Boolean(ov.colorCode);
+        const variantColorImg = isColorOption ? variant.imageUrl ?? null : null;
+
         if (!typeEntry.values.has(ov.id)) {
           typeEntry.values.set(ov.id, {
             id: ov.id,
             value: ov.value,
             colorCode: ov.colorCode ?? null,
-            imageUrl: ov.imageUrl ?? null,
+            imageUrl: variantColorImg ?? ov.imageUrl ?? null,
             displayOrder: ov.displayOrder,
           });
+        } else if (variantColorImg && !typeEntry.values.get(ov.id).imageUrl) {
+          typeEntry.values.get(ov.id).imageUrl = variantColorImg;
         }
       }
     }
@@ -229,19 +317,36 @@ export class ProductsService {
       price: Number(variant.price),
       stock: variant.stock,
       status: variant.status,
-      optionValues: (variant.optionValues ?? []).map((vov) => ({
-        optionType: vov.optionValue?.optionType?.name ?? '',
-        optionTypeId: vov.optionValue?.optionType?.id ?? '',
-        value: vov.optionValue?.value ?? '',
-        valueId: vov.optionValue?.id ?? '',
-      })),
+      imageUrl: variant.imageUrl ?? null,
+      optionValues: [...(variant.optionValues ?? [])]
+        .sort(
+          (a, b) =>
+            (a.optionValue?.optionType?.displayOrder ?? 0) -
+            (b.optionValue?.optionType?.displayOrder ?? 0),
+        )
+        .map((vov) => ({
+          optionType: vov.optionValue?.optionType?.name ?? '',
+          optionTypeId: vov.optionValue?.optionType?.id ?? '',
+          value: vov.optionValue?.value ?? '',
+          valueId: vov.optionValue?.id ?? '',
+        })),
     }));
+
+    const activeVariants = formattedVariants.filter((v) => v.status === 'active');
+    const activePrices = activeVariants.map((v) => v.price).filter((p) => p > 0);
+    const minPrice =
+      activePrices.length > 0 ? Math.min(...activePrices) : Number(product.basePrice);
+    const maxPrice =
+      activePrices.length > 0 ? Math.max(...activePrices) : minPrice;
+    const totalStock = activeVariants.reduce((sum, v) => sum + v.stock, 0);
 
     return {
       id: product.id,
       name: product.name,
       description: product.description,
-      basePrice: Number(product.basePrice),
+      basePrice: minPrice,
+      maxPrice,
+      stock: totalStock,
       status: product.status,
       category: product.category
         ? {
@@ -314,7 +419,7 @@ export class ProductsService {
     });
 
     const savedProduct = await this.productRepository.save(product);
-    return this.findOne(savedProduct.id);
+    return this.findOne(savedProduct.id, true);
   }
 
   /**
@@ -354,7 +459,7 @@ export class ProductsService {
     if (dto.status !== undefined) product.status = dto.status;
 
     await this.productRepository.save(product);
-    return this.findOne(id);
+    return this.findOne(id, true);
   }
 
   /**
@@ -419,7 +524,7 @@ export class ProductsService {
     });
 
     await this.productImageRepository.save(image);
-    return this.findOne(productId);
+    return this.findOne(productId, true);
   }
 
   /**
@@ -454,7 +559,7 @@ export class ProductsService {
       }
     }
 
-    return this.findOne(productId);
+    return this.findOne(productId, true);
   }
 
   // =============================================
@@ -481,8 +586,12 @@ export class ProductsService {
       });
     }
 
-    // Validate all option types and values exist
-    const optionData: Array<{ typeId: string; values: OptionValue[] }> = [];
+    // Validate all option types and values exist and belong together
+    const optionData: Array<{
+      typeOrder: number;
+      typeId: string;
+      values: OptionValue[];
+    }> = [];
     for (const option of dto.options) {
       const optionType = await this.optionTypeRepository.findOne({
         where: { id: option.optionTypeId },
@@ -495,19 +604,29 @@ export class ProductsService {
         });
       }
 
-      const values = await this.optionValueRepository.findByIds(
-        option.optionValueIds,
-      );
+      const values = await this.optionValueRepository.find({
+        where: {
+          id: In(option.optionValueIds),
+          optionType: { id: option.optionTypeId },
+        },
+        relations: ['optionType'],
+      });
       if (values.length !== option.optionValueIds.length) {
         throw new BadRequestException({
           statusCode: 400,
           errorCode: 'OPTION_VALUE_NOT_FOUND',
-          message: `Một số option value không tồn tại trong type "${optionType.name}"`,
+          message: `Một số option value không tồn tại hoặc không thuộc "${optionType.name}"`,
         });
       }
 
-      optionData.push({ typeId: option.optionTypeId, values });
+      optionData.push({
+        typeOrder: optionType.displayOrder ?? 0,
+        typeId: option.optionTypeId,
+        values,
+      });
     }
+
+    optionData.sort((a, b) => a.typeOrder - b.typeOrder);
 
     // Compute Cartesian product of option values
     const combinations = this.cartesianProduct(
@@ -520,13 +639,22 @@ export class ProductsService {
       relations: ['optionValues', 'optionValues.optionValue'],
     });
 
+    // Track all used SKUs globally to prevent UNIQUE collisions
+    const allExistingSkus = await this.variantRepository.find({
+      select: ['sku'],
+    });
+    const usedSkus = new Set<string>(
+      (allExistingSkus ?? []).map((v) => v.sku.toUpperCase()),
+    );
+
     const createdVariants: ProductVariant[] = [];
 
     await this.dataSource.transaction(async (manager) => {
       for (const combo of combinations) {
-        // Sort combo by displayOrder for consistent SKU generation
         const sortedCombo = [...combo].sort(
-          (a, b) => a.displayOrder - b.displayOrder,
+          (a, b) =>
+            (a.optionType?.displayOrder ?? a.displayOrder) -
+            (b.optionType?.displayOrder ?? b.displayOrder),
         );
 
         // Check if this exact combination already exists
@@ -535,18 +663,21 @@ export class ProductsService {
             .map((vov) => vov.optionValue?.id)
             .sort();
           const newValueIds = sortedCombo.map((ov) => ov.id).sort();
-          return JSON.stringify(existingValueIds) === JSON.stringify(newValueIds);
+          return (
+            JSON.stringify(existingValueIds) === JSON.stringify(newValueIds)
+          );
         });
 
         if (isDuplicate) continue;
 
-        // Generate SKU from product name + option values
-        const sku = this.generateSku(product.name, sortedCombo);
+        // Generate guaranteed-unique SKU from product name + option values
+        const sku = this.generateUniqueSku(product.name, sortedCombo, usedSkus);
+        usedSkus.add(sku.toUpperCase());
 
         // Create variant
         const variant = manager.create(ProductVariant, {
           sku,
-          price: 0,
+          price: Number(product.basePrice) || 0,
           stock: 0,
           status: 'active',
           product: { id: productId } as Product,
@@ -566,12 +697,12 @@ export class ProductsService {
       }
     });
 
-    return this.findOne(productId);
+    return this.findOne(productId, true);
   }
 
   /**
    * PUT /admin/products/:id/variants/:variantId
-   * Cập nhật giá / stock / SKU / status của một variant
+   * Cập nhật giá / stock / SKU / status / imageUrl của một variant
    */
   async updateVariant(
     productId: string,
@@ -590,19 +721,35 @@ export class ProductsService {
       });
     }
 
-    if (dto.sku !== undefined) variant.sku = dto.sku;
+    if (dto.sku !== undefined && dto.sku !== variant.sku) {
+      const skuTaken = await this.variantRepository.findOne({
+        where: { sku: dto.sku },
+      });
+      if (skuTaken && skuTaken.id !== variant.id) {
+        throw new BadRequestException({
+          statusCode: 400,
+          errorCode: 'SKU_ALREADY_EXISTS',
+          message: `Mã SKU "${dto.sku}" đã tồn tại`,
+        });
+      }
+      variant.sku = dto.sku;
+    }
+
     if (dto.price !== undefined) variant.price = dto.price;
     if (dto.stock !== undefined) variant.stock = dto.stock;
     if (dto.status !== undefined) variant.status = dto.status;
+    if (dto.imageUrl !== undefined) {
+      variant.imageUrl = dto.imageUrl?.trim() ? dto.imageUrl.trim() : null;
+    }
 
     await this.variantRepository.save(variant);
 
-    // Recalculate basePrice if price changed
-    if (dto.price !== undefined) {
+    // Recalculate basePrice if price or active status changed
+    if (dto.price !== undefined || dto.status !== undefined) {
       await this.updateBasePrice(productId);
     }
 
-    return this.findOne(productId);
+    return this.findOne(productId, true);
   }
 
   /**
@@ -625,7 +772,7 @@ export class ProductsService {
     await this.variantRepository.remove(variant);
     await this.updateBasePrice(productId);
 
-    return this.findOne(productId);
+    return this.findOne(productId, true);
   }
 
   // =============================================
@@ -669,32 +816,65 @@ export class ProductsService {
   }
 
   /**
-   * Generate SKU từ tên sản phẩm + option values
-   * e.g. "iPhone 15 Pro Max" + ["Xanh Titan", "256GB"] → "IP15PM-XTI-256"
+   * Chuẩn hóa chuỗi tiếng Việt thành ASCII viết hoa không dấu
+   */
+  private normalizeSkuToken(text: string): string {
+    return text
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[đĐ]/g, 'D')
+      .toUpperCase();
+  }
+
+  /**
+   * Generate SKU từ tên sản phẩm + option values, chống đụng độ tiếng Việt và trùng lặp
    */
   private generateSku(productName: string, optionValues: OptionValue[]): string {
-    // Tạo prefix từ tên sản phẩm (lấy chữ hoa đầu từng từ)
-    const prefix = productName
-      .toUpperCase()
-      .replace(/[^A-Z0-9\s]/g, '')
-      .split(/\s+/)
-      .filter(Boolean)
-      .map((word) => word.substring(0, 2))
-      .join('')
-      .substring(0, 6);
+    const normalizedName = this.normalizeSkuToken(productName)
+      .replace(/[^A-Z0-9\s]/g, ' ')
+      .trim();
 
-    // Tạo suffix từ option values (lấy 3 ký tự đầu của mỗi value)
+    const prefix =
+      normalizedName
+        .split(/\s+/)
+        .filter(Boolean)
+        .map((word) => (/^\d+$/.test(word) ? word : word.substring(0, 2)))
+        .join('')
+        .substring(0, 8) || 'SKU';
+
     const suffix = optionValues
-      .map((ov) =>
-        ov.value
-          .toUpperCase()
-          .replace(/[^A-Z0-9]/g, '')
-          .substring(0, 3),
-      )
+      .map((ov) => {
+        const cleaned = this.normalizeSkuToken(ov.value)
+          .replace(/[^A-Z0-9\s]/g, ' ')
+          .trim();
+        const words = cleaned.split(/\s+/).filter(Boolean);
+        if (words.length >= 2) {
+          return words
+            .map((w) => (/^\d+/.test(w) ? w.substring(0, 4) : w.substring(0, 2)))
+            .join('')
+            .substring(0, 5);
+        }
+        return cleaned.replace(/\s+/g, '').substring(0, 5) || 'OPT';
+      })
       .join('-');
 
-    const baseSku = `${prefix}-${suffix}`;
+    return `${prefix}-${suffix}`.substring(0, 45);
+  }
 
-    return baseSku.substring(0, 50); // max length safety
+  private generateUniqueSku(
+    productName: string,
+    optionValues: OptionValue[],
+    usedSkus: Set<string>,
+  ): string {
+    const base = this.generateSku(productName, optionValues);
+    if (!usedSkus.has(base.toUpperCase())) {
+      return base;
+    }
+
+    let counter = 2;
+    while (usedSkus.has(`${base}-${counter}`.toUpperCase())) {
+      counter += 1;
+    }
+    return `${base}-${counter}`.substring(0, 50);
   }
 }

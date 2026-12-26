@@ -6,8 +6,33 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { getErrorMessage } from "@/lib/api/client";
-import { userApi } from "@/lib/api/services";
+import { addressApi, userApi } from "@/lib/api/services";
+import type { UserAddress } from "@/lib/api/types";
+import { cn } from "@/lib/utils";
 import { useRequireAuth } from "@/hooks/use-require-auth";
+
+type AddressFormState = {
+  id?: string;
+  label: string;
+  fullName: string;
+  phone: string;
+  address: string;
+  ward: string;
+  district: string;
+  city: string;
+  isDefault: boolean;
+};
+
+const emptyAddressForm: AddressFormState = {
+  label: "Nhà riêng",
+  fullName: "",
+  phone: "",
+  address: "",
+  ward: "",
+  district: "",
+  city: "TP. Hồ Chí Minh",
+  isDefault: false
+};
 
 export default function ProfilePage() {
   const auth = useRequireAuth();
@@ -22,28 +47,64 @@ export default function ProfilePage() {
     newPassword: "",
     confirmPassword: ""
   });
+
+  // Address Book state
+  const [addresses, setAddresses] = useState<UserAddress[]>([]);
+  const [addressForm, setAddressForm] = useState<AddressFormState>(emptyAddressForm);
+  const [isLoadingAddresses, setIsLoadingAddresses] = useState(false);
+  const [isSavingAddress, setIsSavingAddress] = useState(false);
+  const [busyAddressId, setBusyAddressId] = useState<string | null>(null);
+  const [addressError, setAddressError] = useState<string | null>(null);
+  const [addressNotice, setAddressNotice] = useState<string | null>(null);
+
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [isSavingPassword, setIsSavingPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!auth.user) {
-      return;
-    }
+    if (!auth.user) return;
     setProfileForm({
       fullName: auth.user.fullName ?? "",
       phone: auth.user.phone ?? "",
       avatar: auth.user.avatar ?? ""
     });
+    setAddressForm((prev) =>
+      prev.id
+        ? prev
+        : {
+            ...prev,
+            fullName: prev.fullName || auth.user?.fullName || "",
+            phone: prev.phone || auth.user?.phone || ""
+          }
+    );
     setAvatarPreviewError(false);
   }, [auth.user]);
 
+  const loadAddresses = async () => {
+    if (!auth.accessToken) return;
+    setIsLoadingAddresses(true);
+    setAddressError(null);
+    try {
+      const list = await addressApi.getAll(auth.accessToken);
+      setAddresses(list);
+    } catch (err) {
+      setAddressError(getErrorMessage(err, "Không thể tải sổ địa chỉ"));
+    } finally {
+      setIsLoadingAddresses(false);
+    }
+  };
+
+  useEffect(() => {
+    if (auth.isAuthenticated && auth.accessToken) {
+      void loadAddresses();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [auth.isAuthenticated, auth.accessToken]);
+
   const saveProfile = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!auth.accessToken) {
-      return;
-    }
+    if (!auth.accessToken) return;
     setError(null);
     setNotice(null);
     setIsSavingProfile(true);
@@ -54,9 +115,9 @@ export default function ProfilePage() {
         avatar: profileForm.avatar.trim()
       });
       await auth.refreshProfile();
-      setNotice("Profile updated.");
+      setNotice("Đã cập nhật thông tin cá nhân.");
     } catch (saveError) {
-      setError(getErrorMessage(saveError, "Could not update profile"));
+      setError(getErrorMessage(saveError, "Không thể cập nhật thông tin cá nhân"));
     } finally {
       setIsSavingProfile(false);
     }
@@ -64,38 +125,131 @@ export default function ProfilePage() {
 
   const savePassword = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!auth.accessToken) {
-      return;
-    }
+    if (!auth.accessToken) return;
     setError(null);
     setNotice(null);
     setIsSavingPassword(true);
 
     try {
       await userApi.changePassword(auth.accessToken, passwordForm);
-      setNotice("Password changed.");
+      setNotice("Đã đổi mật khẩu thành công.");
       setPasswordForm({
         oldPassword: "",
         newPassword: "",
         confirmPassword: ""
       });
     } catch (saveError) {
-      setError(getErrorMessage(saveError, "Could not change password"));
+      setError(getErrorMessage(saveError, "Không thể đổi mật khẩu"));
     } finally {
       setIsSavingPassword(false);
     }
   };
 
+  const resetAddressEditor = () => {
+    setAddressForm({
+      ...emptyAddressForm,
+      fullName: auth.user?.fullName ?? "",
+      phone: auth.user?.phone ?? ""
+    });
+  };
+
+  const saveAddress = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!auth.accessToken) return;
+
+    setIsSavingAddress(true);
+    setAddressError(null);
+    setAddressNotice(null);
+
+    const payload = {
+      label: addressForm.label.trim() || "Nhà riêng",
+      fullName: addressForm.fullName.trim(),
+      phone: addressForm.phone.trim(),
+      address: addressForm.address.trim(),
+      ward: addressForm.ward.trim() || undefined,
+      district: addressForm.district.trim() || undefined,
+      city: addressForm.city.trim(),
+      isDefault: addressForm.isDefault
+    };
+
+    try {
+      if (addressForm.id) {
+        await addressApi.update(auth.accessToken, addressForm.id, payload);
+        setAddressNotice("Đã cập nhật địa chỉ giao hàng.");
+      } else {
+        await addressApi.create(auth.accessToken, payload);
+        setAddressNotice("Đã thêm địa chỉ mới vào sổ địa chỉ.");
+      }
+      resetAddressEditor();
+      await loadAddresses();
+    } catch (err) {
+      setAddressError(getErrorMessage(err, "Không thể lưu địa chỉ giao hàng"));
+    } finally {
+      setIsSavingAddress(false);
+    }
+  };
+
+  const handleEditAddress = (addr: UserAddress) => {
+    setAddressError(null);
+    setAddressNotice(null);
+    setAddressForm({
+      id: addr.id,
+      label: addr.label || "Nhà riêng",
+      fullName: addr.fullName,
+      phone: addr.phone,
+      address: addr.address,
+      ward: addr.ward ?? "",
+      district: addr.district ?? "",
+      city: addr.city,
+      isDefault: addr.isDefault
+    });
+  };
+
+  const handleSetDefaultAddress = async (id: string) => {
+    if (!auth.accessToken) return;
+    setBusyAddressId(id);
+    setAddressError(null);
+    setAddressNotice(null);
+    try {
+      await addressApi.setDefault(auth.accessToken, id);
+      setAddressNotice("Đã đặt làm địa chỉ mặc định.");
+      await loadAddresses();
+    } catch (err) {
+      setAddressError(getErrorMessage(err, "Không thể cập nhật địa chỉ mặc định"));
+    } finally {
+      setBusyAddressId(null);
+    }
+  };
+
+  const handleDeleteAddress = async (id: string) => {
+    if (!auth.accessToken) return;
+    setBusyAddressId(id);
+    setAddressError(null);
+    setAddressNotice(null);
+    try {
+      await addressApi.remove(auth.accessToken, id);
+      setAddressNotice("Đã xóa địa chỉ giao hàng.");
+      if (addressForm.id === id) {
+        resetAddressEditor();
+      }
+      await loadAddresses();
+    } catch (err) {
+      setAddressError(getErrorMessage(err, "Không thể xóa địa chỉ"));
+    } finally {
+      setBusyAddressId(null);
+    }
+  };
+
   if (!auth.isReady) {
-    return <Card className="py-14 text-center text-sm text-slate">Loading profile...</Card>;
+    return <Card className="py-14 text-center text-sm text-slate">Đang tải thông tin tài khoản...</Card>;
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <SectionHeading
-        eyebrow="Account"
-        title="Profile Settings"
-        description="Update your user information and password."
+        eyebrow="Tài khoản"
+        title="Hồ sơ & Sổ địa chỉ"
+        description="Cập nhật thông tin cá nhân, mật khẩu và quản lý địa chỉ nhận hàng cho thanh toán nhanh."
       />
 
       {error ? <Card className="border-rose-200 bg-rose-50 py-3 text-sm text-rose-700">{error}</Card> : null}
@@ -103,10 +257,10 @@ export default function ProfilePage() {
 
       <div className="grid gap-5 lg:grid-cols-2">
         <Card className="space-y-4">
-          <p className="text-xs font-bold uppercase tracking-[0.17em] text-slate">Profile</p>
+          <p className="text-xs font-bold uppercase tracking-[0.17em] text-slate">Thông tin cá nhân</p>
           <form className="space-y-3" onSubmit={saveProfile}>
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold uppercase tracking-[0.14em] text-slate">Full name</label>
+              <label className="text-xs font-semibold uppercase tracking-[0.14em] text-slate">Họ và tên</label>
               <Input
                 required
                 value={profileForm.fullName}
@@ -114,7 +268,7 @@ export default function ProfilePage() {
               />
             </div>
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold uppercase tracking-[0.14em] text-slate">Phone</label>
+              <label className="text-xs font-semibold uppercase tracking-[0.14em] text-slate">Số điện thoại</label>
               <Input
                 value={profileForm.phone}
                 onChange={(event) => setProfileForm((prev) => ({ ...prev, phone: event.target.value }))}
@@ -150,21 +304,21 @@ export default function ProfilePage() {
                   )}
                 </div>
                 <p className="text-xs text-slate">
-                  Avatar preview {avatarPreviewError ? "(URL could not be loaded)" : "(live)"}
+                  Xem trước ảnh đại diện {avatarPreviewError ? "(URL không tải được)" : "(hợp lệ)"}
                 </p>
               </div>
             ) : null}
             <Button type="submit" loading={isSavingProfile}>
-              Save profile
+              Lưu thông tin
             </Button>
           </form>
         </Card>
 
         <Card className="space-y-4">
-          <p className="text-xs font-bold uppercase tracking-[0.17em] text-slate">Security</p>
+          <p className="text-xs font-bold uppercase tracking-[0.17em] text-slate">Bảo mật</p>
           <form className="space-y-3" onSubmit={savePassword}>
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold uppercase tracking-[0.14em] text-slate">Current password</label>
+              <label className="text-xs font-semibold uppercase tracking-[0.14em] text-slate">Mật khẩu hiện tại</label>
               <Input
                 type="password"
                 required
@@ -175,7 +329,7 @@ export default function ProfilePage() {
               />
             </div>
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold uppercase tracking-[0.14em] text-slate">New password</label>
+              <label className="text-xs font-semibold uppercase tracking-[0.14em] text-slate">Mật khẩu mới</label>
               <Input
                 type="password"
                 required
@@ -188,7 +342,7 @@ export default function ProfilePage() {
             </div>
             <div className="space-y-1.5">
               <label className="text-xs font-semibold uppercase tracking-[0.14em] text-slate">
-                Confirm password
+                Xác nhận mật khẩu mới
               </label>
               <Input
                 type="password"
@@ -200,11 +354,192 @@ export default function ProfilePage() {
               />
             </div>
             <Button type="submit" variant="secondary" loading={isSavingPassword}>
-              Change password
+              Đổi mật khẩu
             </Button>
           </form>
         </Card>
       </div>
+
+      {/* Address Book Section */}
+      <Card className="space-y-5 p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.17em] text-slate">
+              Sổ địa chỉ giao hàng
+            </p>
+            <p className="text-xs text-[#6e6e73] mt-0.5">
+              Địa chỉ mặc định sẽ được điền sẵn tự động khi bạn đặt hàng.
+            </p>
+          </div>
+          <span className="rounded-full bg-black/[0.04] px-3 py-1 text-xs font-semibold text-[#1d1d1f]">
+            {addresses.length} địa chỉ đã lưu
+          </span>
+        </div>
+
+        {addressError ? (
+          <Card className="border-rose-200 bg-rose-50 py-2.5 text-xs text-rose-700">
+            {addressError}
+          </Card>
+        ) : null}
+        {addressNotice ? (
+          <Card className="border-emerald-200 bg-emerald-50 py-2.5 text-xs text-emerald-700">
+            {addressNotice}
+          </Card>
+        ) : null}
+
+        <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr]">
+          {/* Saved Addresses List */}
+          <div className="space-y-3">
+            {isLoadingAddresses ? (
+              <p className="text-xs text-slate">Đang tải sổ địa chỉ...</p>
+            ) : addresses.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-black/15 bg-[#fbfbfd] p-6 text-center text-xs text-[#6e6e73]">
+                Bạn chưa lưu địa chỉ giao hàng nào. Hãy thêm địa chỉ đầu tiên ở biểu mẫu bên cạnh.
+              </div>
+            ) : (
+              addresses.map((addr) => {
+                const fullAddress = [addr.address, addr.ward, addr.district, addr.city]
+                  .filter(Boolean)
+                  .join(", ");
+                return (
+                  <div
+                    key={addr.id}
+                    className={cn(
+                      "rounded-2xl border p-4 space-y-2 transition",
+                      addr.isDefault
+                        ? "border-[#0071e3]/40 bg-[#0071e3]/[0.03]"
+                        : "border-black/[0.08] bg-white"
+                    )}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="rounded-full bg-black/[0.05] px-2.5 py-0.5 text-[11px] font-semibold text-[#1d1d1f]">
+                          {addr.label}
+                        </span>
+                        {addr.isDefault && (
+                          <span className="rounded-full bg-[#0071e3]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#0071e3]">
+                            Mặc định
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        {!addr.isDefault && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={busyAddressId === addr.id}
+                            onClick={() => void handleSetDefaultAddress(addr.id)}
+                          >
+                            Đặt mặc định
+                          </Button>
+                        )}
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => handleEditAddress(addr)}
+                        >
+                          Sửa
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          disabled={busyAddressId === addr.id}
+                          onClick={() => void handleDeleteAddress(addr.id)}
+                        >
+                          Xóa
+                        </Button>
+                      </div>
+                    </div>
+
+                    <div className="text-xs space-y-0.5">
+                      <p className="font-semibold text-[#1d1d1f]">
+                        {addr.fullName} · <span className="font-normal text-[#6e6e73]">{addr.phone}</span>
+                      </p>
+                      <p className="text-[#6e6e73]">{fullAddress}</p>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {/* Add / Edit Address Form */}
+          <form
+            className="rounded-2xl border border-black/[0.08] bg-[#fbfbfd] p-4 space-y-3"
+            onSubmit={saveAddress}
+          >
+            <p className="text-xs font-bold uppercase tracking-wider text-[#1d1d1f]">
+              {addressForm.id ? "Cập nhật địa chỉ" : "Thêm địa chỉ mới"}
+            </p>
+
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              <Input
+                placeholder="Nhãn (Nhà riêng, Công ty...)"
+                value={addressForm.label}
+                onChange={(e) => setAddressForm((prev) => ({ ...prev, label: e.target.value }))}
+              />
+              <Input
+                required
+                placeholder="Họ và tên người nhận"
+                value={addressForm.fullName}
+                onChange={(e) => setAddressForm((prev) => ({ ...prev, fullName: e.target.value }))}
+              />
+              <Input
+                required
+                placeholder="Số điện thoại"
+                value={addressForm.phone}
+                onChange={(e) => setAddressForm((prev) => ({ ...prev, phone: e.target.value }))}
+              />
+              <Input
+                required
+                placeholder="Tỉnh / Thành phố"
+                value={addressForm.city}
+                onChange={(e) => setAddressForm((prev) => ({ ...prev, city: e.target.value }))}
+              />
+              <div className="sm:col-span-2">
+                <Input
+                  required
+                  placeholder="Số nhà, tên đường"
+                  value={addressForm.address}
+                  onChange={(e) => setAddressForm((prev) => ({ ...prev, address: e.target.value }))}
+                />
+              </div>
+              <Input
+                placeholder="Phường / Xã"
+                value={addressForm.ward}
+                onChange={(e) => setAddressForm((prev) => ({ ...prev, ward: e.target.value }))}
+              />
+              <Input
+                placeholder="Quận / Huyện"
+                value={addressForm.district}
+                onChange={(e) => setAddressForm((prev) => ({ ...prev, district: e.target.value }))}
+              />
+            </div>
+
+            <label className="flex items-center gap-2 text-xs text-[#1d1d1f]">
+              <input
+                type="checkbox"
+                checked={addressForm.isDefault}
+                onChange={(e) =>
+                  setAddressForm((prev) => ({ ...prev, isDefault: e.target.checked }))
+                }
+              />
+              Đặt làm địa chỉ giao hàng mặc định
+            </label>
+
+            <div className="flex gap-2">
+              <Button type="submit" size="sm" loading={isSavingAddress} className="flex-1">
+                {addressForm.id ? "Lưu địa chỉ" : "Thêm địa chỉ"}
+              </Button>
+              {addressForm.id && (
+                <Button type="button" size="sm" variant="ghost" onClick={resetAddressEditor}>
+                  Hủy
+                </Button>
+              )}
+            </div>
+          </form>
+        </div>
+      </Card>
     </div>
   );
 }

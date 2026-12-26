@@ -9,6 +9,7 @@ type RequestOptions = {
   body?: unknown;
   token?: string | null;
   query?: object;
+  headers?: Record<string, string>;
 };
 
 export class ApiError extends Error {
@@ -44,13 +45,14 @@ function buildUrl(path: string, query?: object) {
 }
 
 export async function apiRequest<T>(path: string, options: RequestOptions = {}) {
-  const { method = "GET", body, token, query } = options;
+  const { method = "GET", body, token, query, headers } = options;
 
   const response = await fetch(buildUrl(path, query), {
     method,
     headers: {
       "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {})
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(headers ?? {})
     },
     body: body ? JSON.stringify(body) : undefined,
     cache: "no-store"

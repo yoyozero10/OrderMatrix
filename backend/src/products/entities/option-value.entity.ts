@@ -3,7 +3,7 @@ import { BaseEntity } from '../../common/entities/base.entity';
 import { OptionType } from './option-type.entity';
 
 @Entity('option_values')
-@Index(['optionType', 'value'])
+@Index(['optionType', 'value'], { unique: true })
 export class OptionValue extends BaseEntity {
   @Column()
   value: string;

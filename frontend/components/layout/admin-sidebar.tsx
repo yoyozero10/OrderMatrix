@@ -7,6 +7,8 @@ import { cn } from "@/lib/utils";
 const adminNav = [
   { href: "/admin", label: "Tổng quan (Stats)" },
   { href: "/admin/products", label: "Sản phẩm & SKU" },
+  { href: "/admin/options", label: "Thuộc tính (Options)" },
+  { href: "/admin/inventory", label: "Kho hàng & Nhật ký" },
   { href: "/admin/orders", label: "Quản lý đơn hàng" },
   { href: "/admin/coupons", label: "Mã giảm giá (Vouchers)" },
   { href: "/admin/categories", label: "Danh mục" },

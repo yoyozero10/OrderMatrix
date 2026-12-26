@@ -1,17 +1,20 @@
 import type { OrderStatus } from "@/lib/api/types";
 
 export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
-  pending: "Pending",
-  processing: "Processing",
-  shipping: "Shipping",
-  completed: "Completed",
-  cancelled: "Cancelled"
+  pending: "Chờ xác nhận",
+  processing: "Đang xử lý",
+  shipping: "Đang giao",
+  completed: "Hoàn tất",
+  return_requested: "Yêu cầu hoàn trả",
+  refunded: "Đã hoàn tiền",
+  cancelled: "Đã hủy"
 };
 
 export const PAYMENT_STATUS_LABELS: Record<string, string> = {
-  pending: "Pending",
-  paid: "Paid",
-  failed: "Failed"
+  pending: "Chờ thanh toán",
+  paid: "Đã thanh toán",
+  refunded: "Đã hoàn tiền",
+  failed: "Thất bại"
 };
 
 export const STATUS_COLORS: Record<OrderStatus, string> = {
@@ -19,6 +22,8 @@ export const STATUS_COLORS: Record<OrderStatus, string> = {
   processing: "bg-sky-100 text-sky-800 border-sky-200",
   shipping: "bg-teal-100 text-teal-800 border-teal-200",
   completed: "bg-emerald-100 text-emerald-800 border-emerald-200",
+  return_requested: "bg-orange-100 text-orange-800 border-orange-200",
+  refunded: "bg-indigo-100 text-indigo-800 border-indigo-200",
   cancelled: "bg-rose-100 text-rose-800 border-rose-200"
 };
 
@@ -32,5 +37,7 @@ export const ORDER_STATUS_OPTIONS: OrderStatus[] = [
   "processing",
   "shipping",
   "completed",
+  "return_requested",
+  "refunded",
   "cancelled"
 ];

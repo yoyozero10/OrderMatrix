@@ -19,6 +19,7 @@ import {
 import { OrdersService } from './orders.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CreateOrderDto, GetOrdersDto } from './dto';
+import { RequestReturnDto } from './dto/request-return.dto';
 
 @ApiTags('Orders')
 @ApiBearerAuth('access-token')
@@ -88,5 +89,19 @@ export class OrdersController {
   @ApiResponse({ status: 401, description: 'Chưa đăng nhập' })
   async payOrder(@Request() req, @Param('id') orderId: string) {
     return this.ordersService.payOrder(req.user.id, orderId);
+  }
+
+  @Post(':id/return')
+  @ApiOperation({
+    summary: 'Gửi yêu cầu đổi trả / hoàn tiền (chỉ áp dụng cho đơn completed)',
+  })
+  @ApiResponse({ status: 201, description: 'Đã ghi nhận yêu cầu đổi trả / hoàn tiền' })
+  @ApiResponse({ status: 400, description: 'Đơn hàng không ở trạng thái completed' })
+  async requestReturn(
+    @Request() req,
+    @Param('id') orderId: string,
+    @Body() dto: RequestReturnDto,
+  ) {
+    return this.ordersService.requestReturn(req.user.id, orderId, dto);
   }
 }

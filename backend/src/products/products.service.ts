@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, SelectQueryBuilder, DataSource, In } from 'typeorm';
@@ -12,6 +13,9 @@ import { OptionType } from './entities/option-type.entity';
 import { OptionValue } from './entities/option-value.entity';
 import { VariantOptionValue } from './entities/variant-option-value.entity';
 import { Category } from '../categories/entities/category.entity';
+import { Review } from '../reviews/entities/review.entity';
+import { InventoryService } from '../inventory/inventory.service';
+import { CatalogCacheService } from '../common/cache/catalog-cache.service';
 import {
   GetProductsDto,
   ProductSortBy,
@@ -50,7 +54,100 @@ export class ProductsService {
     @InjectRepository(Category)
     private categoryRepository: Repository<Category>,
     private dataSource: DataSource,
+    @Optional()
+    @InjectRepository(Review)
+    private reviewRepository?: Repository<Review>,
+    @Optional()
+    private inventoryService?: InventoryService,
+    @Optional()
+    private cacheService?: CatalogCacheService,
   ) {}
+
+  /**
+   * GET /products/filters
+   * Trả về các giá trị bộ lọc khả dụng từ các SKU đang hoạt động
+   */
+  async getFilterFacets(): Promise<{
+    colors: { value: string; colorCode: string }[];
+    capacities: string[];
+    rams: string[];
+    ssds: string[];
+    priceRange: { min: number; max: number };
+  }> {
+    const loader = async () => {
+      const activeVariants = await this.variantRepository.find({
+        where: { status: 'active' },
+        relations: [
+          'optionValues',
+          'optionValues.optionValue',
+          'optionValues.optionValue.optionType',
+        ],
+      });
+
+      const colorMap = new Map<string, { value: string; colorCode: string; order: number }>();
+      const capacitySet = new Set<string>();
+      const ramSet = new Set<string>();
+      const ssdSet = new Set<string>();
+      let minPrice = Number.POSITIVE_INFINITY;
+      let maxPrice = 0;
+
+      for (const v of activeVariants ?? []) {
+        const price = Number(v.price ?? 0);
+        if (price > 0) {
+          if (price < minPrice) minPrice = price;
+          if (price > maxPrice) maxPrice = price;
+        }
+
+        for (const vov of v.optionValues ?? []) {
+          const ov = vov.optionValue;
+          const typeName = ov?.optionType?.name?.toLowerCase() ?? '';
+          if (!ov) continue;
+
+          if (ov.colorCode) {
+            if (!colorMap.has(ov.value)) {
+              colorMap.set(ov.value, {
+                value: ov.value,
+                colorCode: ov.colorCode,
+                order: ov.displayOrder ?? 0,
+              });
+            }
+          } else if (typeName.includes('dung lượng')) {
+            capacitySet.add(ov.value);
+          } else if (typeName === 'ram') {
+            ramSet.add(ov.value);
+          } else if (typeName.includes('ssd') || typeName.includes('ổ cứng')) {
+            ssdSet.add(ov.value);
+          }
+        }
+      }
+
+      const sortStorage = (a: string, b: string) => {
+        const toGb = (s: string) => {
+          const num = parseFloat(s) || 0;
+          return s.toUpperCase().includes('TB') ? num * 1024 : num;
+        };
+        return toGb(a) - toGb(b);
+      };
+
+      return {
+        colors: Array.from(colorMap.values())
+          .sort((a, b) => a.order - b.order)
+          .map(({ value, colorCode }) => ({ value, colorCode })),
+        capacities: Array.from(capacitySet).sort(sortStorage),
+        rams: Array.from(ramSet).sort(sortStorage),
+        ssds: Array.from(ssdSet).sort(sortStorage),
+        priceRange: {
+          min: Number.isFinite(minPrice) ? minPrice : 0,
+          max: maxPrice,
+        },
+      };
+    };
+
+    if (this.cacheService) {
+      return this.cacheService.getOrSet('catalog:facets', 60, loader);
+    }
+    return loader();
+  }
 
   /**
    * API 11/37: GET /products [MVP]
@@ -67,6 +164,9 @@ export class ProductsService {
       categoryId,
       minPrice,
       maxPrice,
+      color,
+      optionValue,
+      inStockOnly,
       sortBy,
     } = query;
 
@@ -105,6 +205,55 @@ export class ProductsService {
       queryBuilder.andWhere('product.basePrice <= :maxPrice', { maxPrice });
     }
 
+    // Faceted Filter: color (matches option_values.value or option_values.colorCode on active variants)
+    if (color && color.trim()) {
+      queryBuilder.andWhere(
+        `EXISTS (
+          SELECT 1 FROM product_variants pv_c
+          INNER JOIN variant_option_values vov_c ON vov_c.variantId = pv_c.id
+          INNER JOIN option_values ov_c ON ov_c.id = vov_c.optionValueId
+          WHERE pv_c.productId = product.id
+            AND pv_c.status = 'active'
+            AND (LOWER(ov_c.value) = LOWER(:filterColor) OR LOWER(ov_c.colorCode) = LOWER(:filterColor))
+        )`,
+        { filterColor: color.trim() },
+      );
+    }
+
+    // Faceted Filter: optionValue (comma-separated values like "256GB,16GB")
+    if (optionValue && optionValue.trim()) {
+      const requestedValues = optionValue
+        .split(',')
+        .map((v) => v.trim().toLowerCase())
+        .filter(Boolean);
+
+      if (requestedValues.length > 0) {
+        queryBuilder.andWhere(
+          `EXISTS (
+            SELECT 1 FROM product_variants pv_o
+            INNER JOIN variant_option_values vov_o ON vov_o.variantId = pv_o.id
+            INNER JOIN option_values ov_o ON ov_o.id = vov_o.optionValueId
+            WHERE pv_o.productId = product.id
+              AND pv_o.status = 'active'
+              AND LOWER(ov_o.value) IN (:...requestedOptionValues)
+          )`,
+          { requestedOptionValues: requestedValues },
+        );
+      }
+    }
+
+    // Faceted Filter: inStockOnly (at least one active variant with stock > 0)
+    if (inStockOnly) {
+      queryBuilder.andWhere(
+        `EXISTS (
+          SELECT 1 FROM product_variants pv_s
+          WHERE pv_s.productId = product.id
+            AND pv_s.status = 'active'
+            AND pv_s.stock > 0
+        )`,
+      );
+    }
+
     // Sorting
     this.applySorting(queryBuilder, sortBy);
 
@@ -118,9 +267,13 @@ export class ProductsService {
     // Execute query
     const products = await queryBuilder.getMany();
 
-    // Batch-load variants for current page to expose real colors, stock, price range & variant count
+    // Batch-load variants & review rating stats for current page
     const productIds = products.map((p) => p.id);
     const variantsByProduct = new Map<string, ProductVariant[]>();
+    const ratingsByProduct = new Map<
+      string,
+      { averageRating: number; reviewCount: number }
+    >();
 
     if (productIds.length > 0) {
       const variants = await this.variantRepository.find({
@@ -143,6 +296,24 @@ export class ProductsService {
           variantsByProduct.set(pid, []);
         }
         variantsByProduct.get(pid)!.push(variant);
+      }
+
+      if (this.reviewRepository) {
+        const ratingRows = await this.reviewRepository
+          .createQueryBuilder('review')
+          .select('review.productId', 'productId')
+          .addSelect('AVG(review.rating)', 'avgRating')
+          .addSelect('COUNT(review.id)', 'reviewCount')
+          .where('review.productId IN (:...productIds)', { productIds })
+          .groupBy('review.productId')
+          .getRawMany();
+
+        for (const row of ratingRows ?? []) {
+          ratingsByProduct.set(row.productId, {
+            averageRating: Math.round(Number(row.avgRating || 0) * 10) / 10,
+            reviewCount: Number(row.reviewCount || 0),
+          });
+        }
       }
     }
 
@@ -185,6 +356,7 @@ export class ProductsService {
         .map(({ name, colorCode }) => ({ name, colorCode }));
 
       const colors = Array.from(new Set(colorSwatches.map((s) => s.colorCode)));
+      const ratingStats = ratingsByProduct.get(product.id);
 
       return {
         id: product.id,
@@ -204,6 +376,8 @@ export class ProductsService {
         primaryImage: product.images?.[0]?.imageUrl || null,
         colors,
         colorSwatches,
+        averageRating: ratingStats?.averageRating ?? 0,
+        reviewCount: ratingStats?.reviewCount ?? 0,
         createdAt: product.createdAt,
         updatedAt: product.updatedAt,
       };
@@ -340,6 +514,19 @@ export class ProductsService {
       activePrices.length > 0 ? Math.max(...activePrices) : minPrice;
     const totalStock = activeVariants.reduce((sum, v) => sum + v.stock, 0);
 
+    let averageRating = 0;
+    let reviewCount = 0;
+    if (this.reviewRepository) {
+      const ratingRow = await this.reviewRepository
+        .createQueryBuilder('review')
+        .select('AVG(review.rating)', 'avgRating')
+        .addSelect('COUNT(review.id)', 'reviewCount')
+        .where('review.productId = :productId', { productId: id })
+        .getRawOne();
+      averageRating = Math.round(Number(ratingRow?.avgRating || 0) * 10) / 10;
+      reviewCount = Number(ratingRow?.reviewCount || 0);
+    }
+
     return {
       id: product.id,
       name: product.name,
@@ -347,6 +534,8 @@ export class ProductsService {
       basePrice: minPrice,
       maxPrice,
       stock: totalStock,
+      averageRating,
+      reviewCount,
       status: product.status,
       category: product.category
         ? {
@@ -419,6 +608,7 @@ export class ProductsService {
     });
 
     const savedProduct = await this.productRepository.save(product);
+    await this.cacheService?.invalidatePrefix('catalog:');
     return this.findOne(savedProduct.id, true);
   }
 
@@ -459,6 +649,7 @@ export class ProductsService {
     if (dto.status !== undefined) product.status = dto.status;
 
     await this.productRepository.save(product);
+    await this.cacheService?.invalidatePrefix('catalog:');
     return this.findOne(id, true);
   }
 
@@ -480,6 +671,7 @@ export class ProductsService {
     }
 
     await this.productRepository.remove(product);
+    await this.cacheService?.invalidatePrefix('catalog:');
     return { message: 'Xóa sản phẩm thành công' };
   }
 
@@ -708,9 +900,11 @@ export class ProductsService {
     productId: string,
     variantId: string,
     dto: UpdateVariantDto,
+    actorId?: string,
   ): Promise<any> {
     const variant = await this.variantRepository.findOne({
       where: { id: variantId, product: { id: productId } },
+      relations: ['product'],
     });
 
     if (!variant) {
@@ -720,6 +914,8 @@ export class ProductsService {
         message: 'Không tìm thấy variant',
       });
     }
+
+    const previousStock = Number(variant.stock ?? 0);
 
     if (dto.sku !== undefined && dto.sku !== variant.sku) {
       const skuTaken = await this.variantRepository.findOne({
@@ -744,10 +940,30 @@ export class ProductsService {
 
     await this.variantRepository.save(variant);
 
+    if (
+      this.inventoryService &&
+      dto.stock !== undefined &&
+      dto.stock !== previousStock
+    ) {
+      const delta = dto.stock - previousStock;
+      await this.inventoryService.recordLog(this.dataSource.manager, {
+        variantId: variant.id,
+        productNameSnapshot: variant.product?.name ?? 'Sản phẩm',
+        skuSnapshot: variant.sku,
+        changeType: delta > 0 ? 'restock' : 'admin_adjust',
+        quantityDelta: delta,
+        previousStock,
+        newStock: dto.stock,
+        note: `Admin cập nhật tồn kho SKU trực tiếp (${previousStock} → ${dto.stock})`,
+        actorId: actorId ?? null,
+      });
+    }
+
     // Recalculate basePrice if price or active status changed
     if (dto.price !== undefined || dto.status !== undefined) {
       await this.updateBasePrice(productId);
     }
+    await this.cacheService?.invalidatePrefix('catalog:');
 
     return this.findOne(productId, true);
   }

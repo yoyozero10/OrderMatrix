@@ -62,6 +62,15 @@ export class ProductsController {
     return this.productsService.findAll(query);
   }
 
+  @Get('filters')
+  @ApiOperation({
+    summary: 'Lấy danh sách bộ lọc khả dụng (màu sắc, dung lượng, RAM, SSD, khoảng giá)',
+  })
+  @ApiResponse({ status: 200, description: 'Thông số bộ lọc khả dụng từ catalog hiện tại' })
+  async getFilterFacets() {
+    return this.productsService.getFilterFacets();
+  }
+
   @Get(':id')
   @ApiOperation({ summary: 'Lấy chi tiết sản phẩm' })
   @ApiResponse({

@@ -9,7 +9,14 @@ import { cartApi, couponApi } from "@/lib/api/services";
 import type { Cart, Coupon } from "@/lib/api/types";
 import { getErrorMessage } from "@/lib/api/client";
 import { formatCurrency } from "@/lib/utils";
-import { useRequireAuth } from "@/hooks/use-require-auth";
+import { useAuth } from "@/providers/auth-provider";
+import {
+  getGuestCartItems,
+  guestItemsToCart,
+  notifyCartUpdated,
+  removeGuestCartItem,
+  updateGuestCartItem
+} from "@/lib/guest-cart";
 
 const DEFAULT_COUPONS: Coupon[] = [
   {
@@ -80,7 +87,8 @@ const DEFAULT_COUPONS: Coupon[] = [
 
 export default function CartPage() {
   const router = useRouter();
-  const auth = useRequireAuth();
+  const auth = useAuth();
+  const isGuest = auth.isReady && !auth.isAuthenticated;
 
   const [cart, setCart] = useState<Cart | null>(null);
   const [selectedItemIds, setSelectedItemIds] = useState<string[]>([]);
@@ -127,7 +135,13 @@ export default function CartPage() {
   }, []);
 
   useEffect(() => {
+    if (!auth.isReady) return;
+
     if (!auth.isAuthenticated || !auth.accessToken) {
+      const guestCart = guestItemsToCart(getGuestCartItems());
+      setCart(guestCart);
+      setSelectedItemIds((guestCart.items ?? []).map((it) => it.id));
+      setIsLoading(false);
       return;
     }
 
@@ -145,12 +159,22 @@ export default function CartPage() {
     };
 
     void loadCart();
-  }, [auth.accessToken, auth.isAuthenticated]);
+  }, [auth.isReady, auth.accessToken, auth.isAuthenticated]);
 
   const refreshCart = async () => {
-    if (!auth.accessToken) return;
+    if (!auth.accessToken) {
+      const guestCart = guestItemsToCart(getGuestCartItems());
+      setCart(guestCart);
+      const validIds = new Set((guestCart.items ?? []).map((it) => it.id));
+      setSelectedItemIds((prev) => {
+        const kept = prev.filter((id) => validIds.has(id));
+        return kept.length > 0 ? kept : Array.from(validIds);
+      });
+      return;
+    }
     const updated = await cartApi.getCart(auth.accessToken);
     setCart(updated);
+    notifyCartUpdated();
     const validIds = new Set((updated.items ?? []).map((it) => it.id));
     setSelectedItemIds((prev) => {
       const kept = prev.filter((id) => validIds.has(id));
@@ -159,7 +183,11 @@ export default function CartPage() {
   };
 
   const updateQuantity = async (itemId: string, quantity: number) => {
-    if (!auth.accessToken) return;
+    if (!auth.accessToken) {
+      updateGuestCartItem(itemId, quantity);
+      await refreshCart();
+      return;
+    }
     setBusyItemId(itemId);
     setError(null);
     try {
@@ -173,7 +201,11 @@ export default function CartPage() {
   };
 
   const removeItem = async (itemId: string) => {
-    if (!auth.accessToken) return;
+    if (!auth.accessToken) {
+      removeGuestCartItem(itemId);
+      await refreshCart();
+      return;
+    }
     setBusyItemId(itemId);
     setError(null);
     try {
@@ -321,6 +353,17 @@ export default function CartPage() {
           </Button>
         </Link>
       </div>
+
+      {isGuest && items.length > 0 && (
+        <Card className="border-[#0071e3]/20 bg-[#0071e3]/5 py-3 px-4 flex flex-wrap items-center justify-between gap-2 text-xs text-[#0071e3]">
+          <span className="font-medium">
+            Bạn đang xem giỏ hàng khách vãng lai. Đăng nhập để tự động đồng bộ giỏ hàng vào tài khoản và tiến hành đặt hàng.
+          </span>
+          <Button size="sm" onClick={() => router.push("/login")} className="rounded-full text-xs">
+            Đăng nhập ngay
+          </Button>
+        </Card>
+      )}
 
       {voucherMessage && (
         <Card className="border-[#30d158]/20 bg-[#30d158]/5 py-3 px-4 text-xs font-semibold text-[#30d158]">
@@ -669,6 +712,10 @@ export default function CartPage() {
                   } else {
                     sessionStorage.removeItem("om_applied_voucher");
                   }
+                  if (isGuest) {
+                    router.push("/login");
+                    return;
+                  }
                   sessionStorage.removeItem("om_buy_now_item");
                   sessionStorage.setItem(
                     "om_checkout_cart_item_ids",
@@ -679,7 +726,9 @@ export default function CartPage() {
               >
                 {selectedItems.length === 0
                   ? "Chọn sản phẩm để đặt hàng"
-                  : `Tiến hành đặt hàng (${selectedItems.length} mục)`}
+                  : isGuest
+                    ? `Đăng nhập để đặt hàng (${selectedItems.length} mục)`
+                    : `Tiến hành đặt hàng (${selectedItems.length} mục)`}
               </Button>
             </Card>
           </div>

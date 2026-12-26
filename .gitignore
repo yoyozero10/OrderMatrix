@@ -37,5 +37,6 @@ pnpm-debug.log*
 Thumbs.db
 *.tsbuildinfo
 
-# local docs
+# local docs & uploads
 docs/interview-preparation/
+backend/uploads/

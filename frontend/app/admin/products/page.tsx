@@ -8,7 +8,7 @@ import { SectionHeading } from "@/components/ui/section-heading";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { getErrorMessage } from "@/lib/api/client";
-import { adminApi, adminOptionApi, categoryApi } from "@/lib/api/services";
+import { adminApi, adminOptionApi, adminUploadApi, categoryApi } from "@/lib/api/services";
 import type {
   AddProductImageRequest,
   AdminOptionType,
@@ -74,6 +74,8 @@ export default function AdminProductsPage() {
   const [imageForm, setImageForm] = useState<ImageForm>(emptyImageForm);
   const [isLoadingDetail, setIsLoadingDetail] = useState(false);
   const [isAddingImage, setIsAddingImage] = useState(false);
+  const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const [uploadingVariantId, setUploadingVariantId] = useState<string | null>(null);
   const [deletingImageId, setDeletingImageId] = useState<string | null>(null);
   const [imageError, setImageError] = useState<string | null>(null);
   const [imageNotice, setImageNotice] = useState<string | null>(null);
@@ -283,6 +285,66 @@ export default function AdminProductsPage() {
       setImageError(getErrorMessage(addError, "Không thể thêm hình ảnh"));
     } finally {
       setIsAddingImage(false);
+    }
+  };
+
+  const handleUploadProductImageFile = async (
+    event: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || !auth.accessToken || !form.id) return;
+
+    setIsUploadingImage(true);
+    setImageError(null);
+    setImageNotice(null);
+    try {
+      const uploaded = await adminUploadApi.uploadImage(auth.accessToken, file, "products");
+      const updated = await adminApi.addProductImage(auth.accessToken, form.id, {
+        imageUrl: uploaded.url,
+        isPrimary: productImages.length === 0 || imageForm.isPrimary
+      });
+      syncDetailState(updated);
+      setImageNotice(`Đã tải lên ảnh "${file.name}" (${uploaded.provider}).`);
+      await loadData();
+    } catch (uploadErr) {
+      setImageError(getErrorMessage(uploadErr, "Không thể tải lên tệp hình ảnh"));
+    } finally {
+      setIsUploadingImage(false);
+    }
+  };
+
+  const handleUploadVariantImageFile = async (
+    variantId: string,
+    event: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file || !auth.accessToken || !form.id) return;
+
+    setUploadingVariantId(variantId);
+    setVariantError(null);
+    setVariantNotice(null);
+    try {
+      const uploaded = await adminUploadApi.uploadImage(auth.accessToken, file, "variants");
+      setVariantDrafts((prev) => {
+        const cur = prev[variantId];
+        if (!cur) return prev;
+        return {
+          ...prev,
+          [variantId]: { ...cur, imageUrl: uploaded.url }
+        };
+      });
+      const updated = await adminApi.updateVariant(auth.accessToken, form.id, variantId, {
+        imageUrl: uploaded.url
+      });
+      syncDetailState(updated);
+      setVariantNotice(`Đã tải lên ảnh mới cho SKU.`);
+      await loadData();
+    } catch (uploadErr) {
+      setVariantError(getErrorMessage(uploadErr, "Không thể tải ảnh cho biến thể"));
+    } finally {
+      setUploadingVariantId(null);
     }
   };
 
@@ -507,6 +569,23 @@ export default function AdminProductsPage() {
               </p>
             ) : (
               <>
+                <div className="rounded-xl border border-dashed border-black/15 bg-[#fbfbfd] p-3 flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs text-[#6e6e73]">
+                    <span className="font-semibold text-[#1d1d1f]">Tải ảnh trực tiếp từ máy</span>{" "}
+                    (JPG, PNG, WEBP ≤ 5MB)
+                  </div>
+                  <label className="inline-flex cursor-pointer items-center rounded-full bg-[#0071e3] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#0077ed]">
+                    <span>{isUploadingImage ? "Đang tải lên..." : "Chọn tệp ảnh"}</span>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,image/gif"
+                      disabled={isUploadingImage}
+                      onChange={(e) => void handleUploadProductImageFile(e)}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+
                 <form className="space-y-2.5" onSubmit={handleAddProductImage}>
                   <Input
                     type="url"
@@ -794,16 +873,31 @@ export default function AdminProductsPage() {
                             <option value="active">active</option>
                             <option value="inactive">inactive</option>
                           </Select>
-                          <Input
-                            value={draft.imageUrl}
-                            placeholder="URL ảnh màu riêng"
-                            onChange={(e) =>
-                              setVariantDrafts((prev) => ({
-                                ...prev,
-                                [variant.id]: { ...draft, imageUrl: e.target.value }
-                              }))
-                            }
-                          />
+                          <div className="flex items-center gap-1.5">
+                            <Input
+                              value={draft.imageUrl}
+                              placeholder="URL ảnh màu riêng"
+                              onChange={(e) =>
+                                setVariantDrafts((prev) => ({
+                                  ...prev,
+                                  [variant.id]: { ...draft, imageUrl: e.target.value }
+                                }))
+                              }
+                            />
+                            <label
+                              title="Tải ảnh từ máy cho SKU này"
+                              className="shrink-0 inline-flex h-10 cursor-pointer items-center justify-center rounded-xl border border-black/15 bg-[#fbfbfd] px-2.5 text-[11px] font-semibold text-[#1d1d1f] hover:border-black/30"
+                            >
+                              {uploadingVariantId === variant.id ? "..." : "Tải"}
+                              <input
+                                type="file"
+                                accept="image/jpeg,image/png,image/webp,image/gif"
+                                disabled={uploadingVariantId === variant.id}
+                                onChange={(e) => void handleUploadVariantImageFile(variant.id, e)}
+                                className="hidden"
+                              />
+                            </label>
+                          </div>
                         </div>
                       </div>
                     );

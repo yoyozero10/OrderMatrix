@@ -1,6 +1,7 @@
 import {
   Controller,
   Get,
+  Post,
   Put,
   Param,
   Query,
@@ -15,6 +16,7 @@ import {
   ApiResponse,
 } from '@nestjs/swagger';
 import { OrdersService } from './orders.service';
+import { OrderExpirationService } from './order-expiration.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
@@ -26,17 +28,33 @@ import { GetAdminOrdersDto, UpdateOrderStatusDto } from './dto';
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('admin')
 export class AdminOrdersController {
-  constructor(private readonly ordersService: OrdersService) {}
+  constructor(
+    private readonly ordersService: OrdersService,
+    private readonly orderExpirationService: OrderExpirationService,
+  ) {}
+
+  @Post('expire-unpaid')
+  @ApiOperation({
+    summary: 'Kích hoạt kiểm tra & tự hủy các đơn online quá hạn thanh toán + hoàn kho',
+  })
+  async expireUnpaidOrders(@Query('timeoutMinutes') timeoutMinutes?: number) {
+    return this.orderExpirationService.expireUnpaidOrders(
+      timeoutMinutes !== undefined ? Number(timeoutMinutes) : undefined,
+    );
+  }
 
   @Get('stats')
-  @ApiOperation({ summary: 'Thống kê đơn hàng (tổng quan)' })
+  @ApiOperation({ summary: 'Thống kê đơn hàng (tổng quan, lọc khoảng ngày, top bán chạy, tỷ lệ hủy)' })
   @ApiResponse({
     status: 200,
-    description: 'Thống kê đơn hàng theo trạng thái và doanh thu',
+    description: 'Thống kê đơn hàng theo trạng thái, doanh thu và top sản phẩm bán chạy',
   })
   @ApiResponse({ status: 403, description: 'Không có quyền admin' })
-  async getOrderStats() {
-    return this.ordersService.getOrderStats();
+  async getOrderStats(
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+  ) {
+    return this.ordersService.getOrderStats({ startDate, endDate });
   }
 
   @Get()

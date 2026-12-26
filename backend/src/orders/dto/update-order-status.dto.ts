@@ -4,14 +4,33 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 export class UpdateOrderStatusDto {
   @ApiProperty({
     example: 'shipping',
-    enum: ['pending', 'processing', 'shipping', 'completed', 'cancelled'],
+    enum: [
+      'pending',
+      'processing',
+      'shipping',
+      'completed',
+      'return_requested',
+      'refunded',
+      'cancelled',
+    ],
     description: 'Trạng thái mới',
   })
   @IsNotEmpty({ message: 'Trạng thái không được để trống' })
-  @IsEnum(['pending', 'processing', 'shipping', 'completed', 'cancelled'], {
-    message:
-      'Status phải là: pending, processing, shipping, completed, cancelled',
-  })
+  @IsEnum(
+    [
+      'pending',
+      'processing',
+      'shipping',
+      'completed',
+      'return_requested',
+      'refunded',
+      'cancelled',
+    ],
+    {
+      message:
+        'Status phải là: pending, processing, shipping, completed, return_requested, refunded, cancelled',
+    },
+  )
   status: string;
 
   @ApiPropertyOptional({

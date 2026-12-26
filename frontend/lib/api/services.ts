@@ -1,4 +1,4 @@
-import { apiRequest } from "@/lib/api/client";
+import { apiRequest, apiUpload } from "@/lib/api/client";
 import type {
   AddToCartRequest,
   AddProductImageRequest,
@@ -14,17 +14,24 @@ import type {
   CreateAddressRequest,
   CreateOrderRequest,
   GenerateVariantsRequest,
+  InventoryLogItem,
   LoginRequest,
   LoginResponse,
+  LowStockVariant,
   Order,
   OrderStats,
   OrderSummary,
   PaginatedResponse,
   ProductDetail,
+  ProductFilterFacets,
   ProductFilters,
   ProductListItem,
+  ProductReview,
+  ProductReviewsResponse,
   RegisterRequest,
   RegisterResponse,
+  ReviewEligibility,
+  StoredFileResponse,
   UpdateVariantRequest,
   User,
   UserAddress,
@@ -49,6 +56,21 @@ export const authApi = {
     return apiRequest<{ message: string }>("/auth/logout", {
       method: "POST",
       token
+    });
+  },
+  forgotPassword(email: string) {
+    return apiRequest<{ message: string; devResetToken?: string }>(
+      "/auth/forgot-password",
+      {
+        method: "POST",
+        body: { email }
+      }
+    );
+  },
+  resetPassword(token: string, newPassword: string) {
+    return apiRequest<{ message: string }>("/auth/reset-password", {
+      method: "POST",
+      body: { token, newPassword }
     });
   }
 };
@@ -110,8 +132,56 @@ export const productApi = {
       query: filters
     });
   },
+  getFilters() {
+    return apiRequest<ProductFilterFacets>("/products/filters");
+  },
   getProductById(id: string) {
     return apiRequest<ProductDetail>(`/products/${id}`);
+  }
+};
+
+export const reviewApi = {
+  getProductReviews(productId: string) {
+    return apiRequest<ProductReviewsResponse>(`/products/${productId}/reviews`);
+  },
+  getEligibility(token: string, productId: string) {
+    return apiRequest<ReviewEligibility>(`/products/${productId}/reviews/eligibility`, {
+      token
+    });
+  },
+  submitReview(token: string, productId: string, body: { rating: number; comment: string }) {
+    return apiRequest<ProductReview>(`/products/${productId}/reviews`, {
+      method: "POST",
+      token,
+      body
+    });
+  },
+  deleteReview(token: string, reviewId: string) {
+    return apiRequest<{ message: string }>(`/reviews/${reviewId}`, {
+      method: "DELETE",
+      token
+    });
+  }
+};
+
+export const wishlistApi = {
+  getAll(token: string) {
+    return apiRequest<ProductListItem[]>("/wishlist", { token });
+  },
+  getIds(token: string) {
+    return apiRequest<{ productIds: string[] }>("/wishlist/ids", { token });
+  },
+  toggle(token: string, productId: string) {
+    return apiRequest<{ wishlisted: boolean; productId: string }>(
+      `/wishlist/toggle/${productId}`,
+      { method: "POST", token }
+    );
+  },
+  remove(token: string, productId: string) {
+    return apiRequest<{ message: string }>(`/wishlist/${productId}`, {
+      method: "DELETE",
+      token
+    });
   }
 };
 
@@ -172,12 +242,22 @@ export const orderApi = {
       method: "PUT",
       token
     });
+  },
+  requestReturn(token: string, id: string, reason: string) {
+    return apiRequest<Order>(`/orders/${id}/return`, {
+      method: "POST",
+      token,
+      body: { reason }
+    });
   }
 };
 
 export const adminApi = {
-  getOrderStats(token: string) {
-    return apiRequest<OrderStats>("/admin/orders/stats", { token });
+  getOrderStats(
+    token: string,
+    query?: { startDate?: string; endDate?: string }
+  ) {
+    return apiRequest<OrderStats>("/admin/orders/stats", { token, query });
   },
   getOrders(
     token: string,
@@ -403,6 +483,23 @@ export const adminOptionApi = {
       body
     });
   },
+  updateType(
+    token: string,
+    id: string,
+    body: { name: string; displayOrder?: number }
+  ) {
+    return apiRequest<AdminOptionType>(`/admin/options/${id}`, {
+      method: "PUT",
+      token,
+      body
+    });
+  },
+  deleteType(token: string, id: string) {
+    return apiRequest<{ message: string }>(`/admin/options/${id}`, {
+      method: "DELETE",
+      token
+    });
+  },
   addValue(
     token: string,
     typeId: string,
@@ -414,10 +511,61 @@ export const adminOptionApi = {
       body
     });
   },
+  updateValue(
+    token: string,
+    typeId: string,
+    valueId: string,
+    body: { value: string; colorCode?: string; displayOrder?: number }
+  ) {
+    return apiRequest(`/admin/options/${typeId}/values/${valueId}`, {
+      method: "PUT",
+      token,
+      body
+    });
+  },
   deleteValue(token: string, typeId: string, valueId: string) {
     return apiRequest<{ message: string }>(`/admin/options/${typeId}/values/${valueId}`, {
       method: "DELETE",
       token
+    });
+  }
+};
+
+export const adminUploadApi = {
+  uploadImage(token: string, file: File, folder = "products") {
+    const formData = new FormData();
+    formData.append("file", file);
+    return apiUpload<StoredFileResponse>("/admin/uploads/image", formData, token, {
+      folder
+    });
+  }
+};
+
+export const adminInventoryApi = {
+  getLogs(
+    token: string,
+    query?: { page?: number; limit?: number; sku?: string; changeType?: string }
+  ) {
+    return apiRequest<PaginatedResponse<InventoryLogItem>>("/admin/inventory/logs", {
+      token,
+      query
+    });
+  },
+  getLowStock(token: string, threshold = 5) {
+    return apiRequest<LowStockVariant[]>("/admin/inventory/low-stock", {
+      token,
+      query: { threshold }
+    });
+  },
+  adjustStock(
+    token: string,
+    variantId: string,
+    body: { quantityDelta: number; note?: string }
+  ) {
+    return apiRequest(`/admin/inventory/${variantId}/adjust`, {
+      method: "POST",
+      token,
+      body
     });
   }
 };

@@ -1,6 +1,6 @@
 services:
   # ============================================
-  # MySQL Database
+  # MySQL 8.0 Database
   # ============================================
   mysql:
     image: mysql:8.0
@@ -11,7 +11,6 @@ services:
       MYSQL_DATABASE: ${DB_DATABASE}
     ports:
       # 3307 bên ngoài -> 3306 bên trong container
-      # Dùng 3307 vì port 3306 đã bị MySQL trên máy chiếm
       - "3307:3306"
     volumes:
       - mysql_data:/var/lib/mysql
@@ -23,7 +22,25 @@ services:
       start_period: 30s
 
   # ============================================
-  # NestJS Backend App (tùy chọn khi dev)
+  # Redis 7 Cache (Catalog & Rate Limit / Jobs)
+  # ============================================
+  redis:
+    image: redis:7-alpine
+    container_name: ecommerce-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ============================================
+  # NestJS Backend App
   # ============================================
   app:
     build:
@@ -39,6 +56,10 @@ services:
       DB_USERNAME: ${DB_USERNAME}
       DB_PASSWORD: ${DB_PASSWORD}
       DB_DATABASE: ${DB_DATABASE}
+      DB_SYNCHRONIZE: "false"
+      DB_RUN_MIGRATIONS: "true"
+      REDIS_URL: redis://redis:6379
+      ORDER_PAYMENT_TIMEOUT_MINUTES: 30
       JWT_SECRET: ${JWT_SECRET}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN}
       PORT: ${PORT}
@@ -46,7 +67,11 @@ services:
     depends_on:
       mysql:
         condition: service_healthy
+      redis:
+        condition: service_healthy
 
 volumes:
   mysql_data:
+    driver: local
+  redis_data:
     driver: local

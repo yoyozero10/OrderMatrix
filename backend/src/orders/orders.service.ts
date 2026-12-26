@@ -3,6 +3,7 @@ import {
   BadRequestException,
   NotFoundException,
   ForbiddenException,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource, EntityManager } from 'typeorm';
@@ -20,7 +21,9 @@ import {
   GetAdminOrdersDto,
   UpdateOrderStatusDto,
 } from './dto';
+import { RequestReturnDto } from './dto/request-return.dto';
 import { WinstonLoggerService } from '../common/logger';
+import { InventoryService } from '../inventory/inventory.service';
 
 @Injectable()
 export class OrdersService {
@@ -29,7 +32,9 @@ export class OrdersService {
     pending: ['processing', 'cancelled'],
     processing: ['shipping', 'cancelled'],
     shipping: ['completed'],
-    completed: [],
+    completed: ['return_requested'],
+    return_requested: ['refunded', 'completed'],
+    refunded: [],
     cancelled: [],
   };
 
@@ -50,6 +55,8 @@ export class OrdersService {
     private userRepository: Repository<User>,
     private dataSource: DataSource,
     private logger: WinstonLoggerService,
+    @Optional()
+    private inventoryService?: InventoryService,
   ) {}
 
   private readonly context = 'OrdersService';
@@ -442,7 +449,7 @@ export class OrdersService {
           await manager.save(couponUsage);
         }
 
-        // 5. Tạo OrderItems kèm snapshots
+        // 5. Tạo OrderItems kèm snapshots & ghi nhật ký xuất kho
         for (const itemData of orderItemsData) {
           const orderItem = manager.create(OrderItem, {
             order: { id: savedOrder.id } as Order,
@@ -455,6 +462,22 @@ export class OrdersService {
             subtotal: itemData.subtotal,
           });
           await manager.save(orderItem);
+
+          if (this.inventoryService) {
+            const prevStock = Number(itemData.variant.stock ?? 0);
+            await this.inventoryService.recordLog(manager, {
+              variantId: itemData.variant.id,
+              productNameSnapshot: itemData.productNameSnapshot,
+              skuSnapshot: itemData.skuSnapshot,
+              changeType: 'order_deduct',
+              quantityDelta: -itemData.quantity,
+              previousStock: prevStock,
+              newStock: Math.max(0, prevStock - itemData.quantity),
+              referenceCode: orderCode,
+              note: `Trừ kho khi tạo đơn hàng ${orderCode}`,
+              actorId: userId,
+            });
+          }
         }
 
         // 6. Lưu lịch sử trạng thái
@@ -549,6 +572,9 @@ export class OrdersService {
         shippingFee: Number(order.shippingFee ?? 0),
         shippingCarrier: order.shippingCarrier ?? null,
         trackingCode: order.trackingCode ?? null,
+        returnReason: order.returnReason ?? null,
+        returnRequestedAt: order.returnRequestedAt ?? null,
+        refundedAt: order.refundedAt ?? null,
         paymentMethod: order.paymentMethod,
         paymentStatus: order.paymentStatus,
         orderStatus: order.orderStatus,
@@ -660,15 +686,31 @@ export class OrdersService {
       order.orderStatus = 'cancelled';
       await manager.save(order);
 
-      // Restore stock vào variant (atomic update)
+      // Restore stock vào variant (atomic update) & ghi nhật ký hoàn kho
       for (const item of order.items) {
         if (item.variant?.id) {
+          const prevStock = Number(item.variant.stock ?? 0);
           await manager
             .createQueryBuilder()
             .update(ProductVariant)
             .set({ stock: () => `stock + ${item.quantity}` })
             .where('id = :id', { id: item.variant.id })
             .execute();
+
+          if (this.inventoryService) {
+            await this.inventoryService.recordLog(manager, {
+              variantId: item.variant.id,
+              productNameSnapshot: item.productNameSnapshot || 'Sản phẩm',
+              skuSnapshot: item.skuSnapshot || item.variant.sku || 'SKU',
+              changeType: 'order_cancel_restore',
+              quantityDelta: item.quantity,
+              previousStock: prevStock,
+              newStock: prevStock + item.quantity,
+              referenceCode: order.orderCode,
+              note: `Hoàn kho do khách hủy đơn ${order.orderCode}`,
+              actorId: userId,
+            });
+          }
         }
       }
 
@@ -783,6 +825,72 @@ export class OrdersService {
     });
   }
 
+  /**
+   * POST /orders/:id/return
+   * Khách hàng gửi yêu cầu đổi trả / hoàn tiền cho đơn đã hoàn tất (completed)
+   */
+  async requestReturn(
+    userId: string,
+    orderId: string,
+    dto: RequestReturnDto,
+  ): Promise<any> {
+    return this.dataSource.transaction(async (manager) => {
+      const order = await manager.findOne(Order, {
+        where: { id: orderId },
+        relations: ['user', 'items', 'items.variant', 'items.variant.product'],
+        lock: { mode: 'pessimistic_write' },
+      });
+
+      if (!order) {
+        throw new NotFoundException({
+          statusCode: 404,
+          errorCode: 'ORDER_NOT_FOUND',
+          message: 'Không tìm thấy đơn hàng',
+        });
+      }
+
+      if (order.user?.id !== userId) {
+        throw new ForbiddenException({
+          statusCode: 403,
+          errorCode: 'ORDER_FORBIDDEN',
+          message: 'Bạn không có quyền thao tác trên đơn hàng này',
+        });
+      }
+
+      if (order.orderStatus !== 'completed') {
+        throw new BadRequestException({
+          statusCode: 400,
+          errorCode: 'ORDER_RETURN_NOT_ALLOWED',
+          message: 'Chỉ có thể yêu cầu đổi trả / hoàn tiền đối với đơn hàng đã hoàn tất',
+        });
+      }
+
+      const reason = dto.reason.trim();
+      order.orderStatus = 'return_requested';
+      order.returnReason = reason;
+      order.returnRequestedAt = new Date();
+      order.returnRejectionNote = null;
+
+      await manager.save(order);
+
+      const history = manager.create(OrderStatusHistory, {
+        order: { id: orderId } as Order,
+        fromStatus: 'completed',
+        toStatus: 'return_requested',
+        note: `Khách yêu cầu đổi trả / hoàn tiền: ${reason}`,
+        changedBy: userId,
+      });
+      await manager.save(history);
+
+      this.logger.log(
+        `Yêu cầu hoàn trả đơn hàng: ${order.orderCode} - userId=${userId}`,
+        this.context,
+      );
+
+      return this.formatOrderResponse(order);
+    });
+  }
+
   // =============================================
   // ADMIN METHODS
   // =============================================
@@ -833,6 +941,9 @@ export class OrdersService {
         shippingFee: Number(order.shippingFee ?? 0),
         shippingCarrier: order.shippingCarrier ?? null,
         trackingCode: order.trackingCode ?? null,
+        returnReason: order.returnReason ?? null,
+        returnRequestedAt: order.returnRequestedAt ?? null,
+        refundedAt: order.refundedAt ?? null,
         paymentMethod: order.paymentMethod,
         paymentStatus: order.paymentStatus,
         orderStatus: order.orderStatus,
@@ -929,6 +1040,10 @@ export class OrdersService {
       shippingFee: Number(order.shippingFee ?? 0),
       shippingCarrier: order.shippingCarrier ?? null,
       trackingCode: order.trackingCode ?? null,
+      returnReason: order.returnReason ?? null,
+      returnRequestedAt: order.returnRequestedAt ?? null,
+      refundedAt: order.refundedAt ?? null,
+      returnRejectionNote: order.returnRejectionNote ?? null,
       note: order.note ?? null,
       shippingAddress: order.shippingAddress,
       paymentMethod: order.paymentMethod,
@@ -1018,21 +1133,53 @@ export class OrdersService {
         }
       }
 
-      // Nếu chuyển sang completed → update paymentStatus
-      if (dto.status === 'completed' && order.paymentMethod === 'COD') {
-        order.paymentStatus = 'paid';
+      // Nếu chuyển sang completed
+      if (dto.status === 'completed') {
+        if (oldStatus === 'return_requested') {
+          order.returnRejectionNote =
+            dto.note?.trim() || 'Yêu cầu đổi trả không đủ điều kiện phê duyệt';
+        } else if (order.paymentMethod === 'COD') {
+          order.paymentStatus = 'paid';
+        }
       }
 
-      // Nếu cancelled → restore stock vào variant và hoàn trả coupon
-      if (dto.status === 'cancelled') {
+      // Nếu cancelled hoặc duyệt hoàn tiền (refunded) → hoàn kho vào variant và hoàn trả coupon
+      if (dto.status === 'cancelled' || dto.status === 'refunded') {
+        if (dto.status === 'refunded') {
+          order.paymentStatus = 'refunded';
+          order.refundedAt = new Date();
+        }
+
         for (const item of order.items) {
           if (item.variant?.id) {
+            const prevStock = Number(item.variant.stock ?? 0);
             await manager
               .createQueryBuilder()
               .update(ProductVariant)
               .set({ stock: () => `stock + ${item.quantity}` })
               .where('id = :id', { id: item.variant.id })
               .execute();
+
+            if (this.inventoryService) {
+              await this.inventoryService.recordLog(manager, {
+                variantId: item.variant.id,
+                productNameSnapshot: item.productNameSnapshot || 'Sản phẩm',
+                skuSnapshot: item.skuSnapshot || item.variant.sku || 'SKU',
+                changeType:
+                  dto.status === 'refunded'
+                    ? 'order_refund_restore'
+                    : 'order_cancel_restore',
+                quantityDelta: item.quantity,
+                previousStock: prevStock,
+                newStock: prevStock + item.quantity,
+                referenceCode: order.orderCode,
+                note:
+                  dto.status === 'refunded'
+                    ? `Hoàn kho do duyệt hoàn tiền đơn ${order.orderCode}`
+                    : `Hoàn kho do admin hủy đơn ${order.orderCode}`,
+                actorId: adminId,
+              });
+            }
           }
         }
 
@@ -1093,52 +1240,141 @@ export class OrdersService {
 
   /**
    * API 33/37: GET /admin/orders/stats [MVP]
-   * Thống kê đơn hàng
+   * Thống kê đơn hàng (hỗ trợ lọc khoảng ngày, top sản phẩm bán chạy, tỷ lệ hủy & cảnh báo kho)
    */
-  async getOrderStats(): Promise<any> {
-    // Total orders
-    const totalOrders = await this.orderRepository.count();
+  async getOrderStats(range?: {
+    startDate?: string;
+    endDate?: string;
+  }): Promise<any> {
+    const startBound = range?.startDate?.trim()
+      ? `${range.startDate.trim()} 00:00:00`
+      : null;
+    const endBound = range?.endDate?.trim()
+      ? `${range.endDate.trim()} 23:59:59`
+      : null;
+
+    const applyRange = (qb: any, alias = 'order') => {
+      if (startBound) {
+        qb.andWhere(`${alias}.createdAt >= :startBound`, { startBound });
+      }
+      if (endBound) {
+        qb.andWhere(`${alias}.createdAt <= :endBound`, { endBound });
+      }
+      return qb;
+    };
+
+    // Total orders in range
+    const totalQb = applyRange(this.orderRepository.createQueryBuilder('order'));
+    const totalOrders = await totalQb.getCount();
 
     // Total revenue (completed orders only)
-    const revenueResult = await this.orderRepository
-      .createQueryBuilder('order')
-      .select('SUM(order.totalAmount)', 'totalRevenue')
-      .where('order.orderStatus = :status', { status: 'completed' })
-      .getRawOne();
+    const revenueQb = applyRange(
+      this.orderRepository
+        .createQueryBuilder('order')
+        .select('SUM(order.totalAmount)', 'totalRevenue')
+        .where('order.orderStatus = :status', { status: 'completed' }),
+    );
+    const revenueResult = await revenueQb.getRawOne();
+    const totalRevenue = Number(revenueResult?.totalRevenue) || 0;
 
     // Orders by status
-    const statusCounts = await this.orderRepository
-      .createQueryBuilder('order')
-      .select('order.orderStatus', 'status')
-      .addSelect('COUNT(*)', 'count')
-      .groupBy('order.orderStatus')
-      .getRawMany();
+    const statusQb = applyRange(
+      this.orderRepository
+        .createQueryBuilder('order')
+        .select('order.orderStatus', 'status')
+        .addSelect('COUNT(*)', 'count')
+        .where('1 = 1'),
+    );
+    const statusCounts = await statusQb.groupBy('order.orderStatus').getRawMany();
 
     const ordersByStatus: Record<string, number> = {};
     statusCounts.forEach((row) => {
-      ordersByStatus[row.status] = parseInt(row.count);
+      ordersByStatus[row.status] = parseInt(row.count, 10);
     });
 
-    // Revenue by month (last 6 months)
-    const revenueByMonth = await this.orderRepository
+    const completedOrders = ordersByStatus['completed'] ?? 0;
+    const cancelledOrders = ordersByStatus['cancelled'] ?? 0;
+    const refundedOrders = ordersByStatus['refunded'] ?? 0;
+    const cancellationRate =
+      totalOrders > 0
+        ? Math.round((cancelledOrders / totalOrders) * 1000) / 10
+        : 0;
+    const averageOrderValue =
+      completedOrders > 0 ? Math.round(totalRevenue / completedOrders) : 0;
+
+    // Revenue by month
+    const monthQb = this.orderRepository
       .createQueryBuilder('order')
       .select("DATE_FORMAT(order.createdAt, '%Y-%m')", 'month')
       .addSelect('SUM(order.totalAmount)', 'revenue')
       .addSelect('COUNT(*)', 'orders')
-      .where('order.orderStatus = :status', { status: 'completed' })
-      .andWhere('order.createdAt >= DATE_SUB(CURDATE(), INTERVAL 6 MONTH)')
+      .where('order.orderStatus = :status', { status: 'completed' });
+
+    if (startBound || endBound) {
+      applyRange(monthQb);
+    } else {
+      monthQb.andWhere('order.createdAt >= DATE_SUB(CURDATE(), INTERVAL 6 MONTH)');
+    }
+
+    const revenueByMonth = await monthQb
       .groupBy('month')
       .orderBy('month', 'ASC')
       .getRawMany();
 
+    // Top selling products / SKUs from completed orders
+    const topQb = applyRange(
+      this.orderItemRepository
+        .createQueryBuilder('item')
+        .innerJoin('item.order', 'order')
+        .select('item.productNameSnapshot', 'productName')
+        .addSelect('item.skuSnapshot', 'sku')
+        .addSelect('SUM(item.quantity)', 'unitsSold')
+        .addSelect('SUM(item.subtotal)', 'revenue')
+        .where('order.orderStatus = :status', { status: 'completed' }),
+      'order',
+    );
+    const topRows = await topQb
+      .groupBy('item.productNameSnapshot')
+      .addGroupBy('item.skuSnapshot')
+      .orderBy('unitsSold', 'DESC')
+      .addOrderBy('revenue', 'DESC')
+      .limit(6)
+      .getRawMany();
+
+    // Low stock & out of stock summary
+    const lowStockCount = await this.variantRepository
+      .createQueryBuilder('variant')
+      .where('variant.status = :vStatus', { vStatus: 'active' })
+      .andWhere('variant.stock <= :threshold', { threshold: 5 })
+      .getCount();
+
+    const outOfStockCount = await this.variantRepository
+      .createQueryBuilder('variant')
+      .where('variant.status = :vStatus', { vStatus: 'active' })
+      .andWhere('variant.stock = 0')
+      .getCount();
+
     return {
       totalOrders,
-      totalRevenue: Number(revenueResult?.totalRevenue) || 0,
+      totalRevenue,
+      completedOrders,
+      cancelledOrders,
+      refundedOrders,
+      cancellationRate,
+      averageOrderValue,
+      lowStockCount,
+      outOfStockCount,
       ordersByStatus,
       revenueByMonth: revenueByMonth.map((row) => ({
         month: row.month,
         revenue: Number(row.revenue) || 0,
-        orders: parseInt(row.orders) || 0,
+        orders: parseInt(row.orders, 10) || 0,
+      })),
+      topProducts: topRows.map((row) => ({
+        productName: row.productName,
+        sku: row.sku ?? 'SKU',
+        unitsSold: parseInt(row.unitsSold, 10) || 0,
+        revenue: Number(row.revenue) || 0,
       })),
     };
   }

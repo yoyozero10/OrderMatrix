@@ -1,5 +1,5 @@
-import { IsOptional, IsString, IsNumber, IsEnum, Min } from 'class-validator';
-import { Type } from 'class-transformer';
+import { IsOptional, IsString, IsNumber, IsEnum, IsBoolean, Min } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 
 export enum ProductSortBy {
@@ -34,7 +34,7 @@ export class GetProductsDto {
   @IsString()
   categoryId?: string;
 
-  @ApiPropertyOptional({ example: 100000, description: 'Giá tối thiểu (VNĐ)', minimum: 0 })
+  @ApiPropertyOptional({ example: 1000000, description: 'Giá tối thiểu (VNĐ)', minimum: 0 })
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
@@ -47,6 +47,31 @@ export class GetProductsDto {
   @IsNumber()
   @Min(0)
   maxPrice?: number;
+
+  @ApiPropertyOptional({
+    example: 'Natural Titanium',
+    description: 'Lọc theo tên màu hoặc mã màu hex của biến thể',
+  })
+  @IsOptional()
+  @IsString()
+  color?: string;
+
+  @ApiPropertyOptional({
+    example: '256GB,16GB',
+    description: 'Lọc theo giá trị tùy chọn (Dung lượng, RAM, SSD, Kết nối...) phân tách bởi dấu phẩy',
+  })
+  @IsOptional()
+  @IsString()
+  optionValue?: string;
+
+  @ApiPropertyOptional({
+    example: true,
+    description: 'Chỉ hiển thị sản phẩm đang còn hàng (ít nhất 1 SKU stock > 0)',
+  })
+  @IsOptional()
+  @Transform(({ value }) => value === true || value === 'true' || value === '1')
+  @IsBoolean()
+  inStockOnly?: boolean;
 
   @ApiPropertyOptional({ example: 'newest', enum: ProductSortBy, description: 'Sắp xếp theo' })
   @IsOptional()

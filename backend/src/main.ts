@@ -1,23 +1,34 @@
 import { NestFactory } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { ValidationPipe } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
+import { join } from 'path';
 import { AppModule } from './app.module';
 import { WinstonLoggerService } from './common/logger';
 import { HttpExceptionFilter } from './common/filters';
 import { LoggingInterceptor } from './common/interceptors';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, {
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     bufferLogs: true, // Buffer logs cho đến khi Winston sẵn sàng
+  });
+
+  // Serve static uploaded images at /uploads/*
+  app.useStaticAssets(join(process.cwd(), 'uploads'), {
+    prefix: '/uploads/',
   });
 
   // Sử dụng Winston làm logger mặc định
   const logger = app.get(WinstonLoggerService);
   app.useLogger(logger);
 
-  // Helmet - bảo vệ HTTP headers
-  app.use(helmet());
+  // Helmet - bảo vệ HTTP headers (cho phép cross-origin tải ảnh từ /uploads)
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    }),
+  );
 
   // Global prefix for all routes
   app.setGlobalPrefix('api');

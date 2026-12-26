@@ -23,6 +23,10 @@ export default function OrderDetailPage() {
   const [order, setOrder] = useState<Order | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isCancelling, setIsCancelling] = useState(false);
+  const [showReturnForm, setShowReturnForm] = useState(false);
+  const [returnReason, setReturnReason] = useState("");
+  const [isSubmittingReturn, setIsSubmittingReturn] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const fetchOrderDetails = async () => {
@@ -54,13 +58,35 @@ export default function OrderDetailPage() {
 
     setIsCancelling(true);
     setError(null);
+    setNotice(null);
     try {
       await orderApi.cancel(auth.accessToken, order.id);
+      setNotice("Đã hủy đơn hàng và hoàn lại tồn kho.");
       void fetchOrderDetails();
     } catch (err) {
       setError(getErrorMessage(err, "Không thể hủy đơn hàng"));
     } finally {
       setIsCancelling(false);
+    }
+  };
+
+  const handleRequestReturn = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!order || !auth.accessToken || !returnReason.trim()) return;
+
+    setIsSubmittingReturn(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await orderApi.requestReturn(auth.accessToken, order.id, returnReason.trim());
+      setShowReturnForm(false);
+      setReturnReason("");
+      setNotice("Đã gửi yêu cầu đổi trả / hoàn tiền. Quản trị viên sẽ xem xét trong thời gian sớm nhất.");
+      void fetchOrderDetails();
+    } catch (err) {
+      setError(getErrorMessage(err, "Không thể gửi yêu cầu đổi trả / hoàn tiền"));
+    } finally {
+      setIsSubmittingReturn(false);
     }
   };
 
@@ -95,24 +121,110 @@ export default function OrderDetailPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between print:hidden">
         <Button variant="ghost" size="sm" onClick={() => router.push("/orders")}>
           &larr; Danh sách đơn hàng
         </Button>
-        {order.orderStatus === "pending" && (
+        <div className="flex items-center gap-2">
           <Button
-            variant="danger"
+            variant="secondary"
             size="sm"
-            disabled={isCancelling}
-            onClick={() => void handleCancelOrder()}
+            onClick={() => window.print()}
           >
-            {isCancelling ? "Đang hủy..." : "Hủy đơn hàng"}
+            In hóa đơn (PDF)
           </Button>
-        )}
+          {order.orderStatus === "pending" && (
+            <Button
+              variant="danger"
+              size="sm"
+              disabled={isCancelling}
+              onClick={() => void handleCancelOrder()}
+            >
+              {isCancelling ? "Đang hủy..." : "Hủy đơn hàng"}
+            </Button>
+          )}
+          {order.orderStatus === "completed" && (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setShowReturnForm((v) => !v)}
+            >
+              Yêu cầu đổi trả / hoàn tiền
+            </Button>
+          )}
+        </div>
       </div>
+
+      {/* Print-only Invoice Header */}
+      <div className="hidden print:block border-b border-black/15 pb-4 mb-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <p className="text-lg font-bold text-[#1d1d1f]">ORDERMATRIX STORE</p>
+            <p className="text-xs text-[#6e6e73]">Hóa đơn bán hàng điện tử</p>
+          </div>
+          <div className="text-right text-xs">
+            <p className="font-mono font-bold text-[#1d1d1f]">{order.orderCode}</p>
+            <p className="text-[#6e6e73]">Ngày lập: {formatDate(order.createdAt)}</p>
+          </div>
+        </div>
+      </div>
+
+      {notice && (
+        <Card className="border-emerald-200 bg-emerald-50 py-3 text-sm text-emerald-700">{notice}</Card>
+      )}
 
       {error && (
         <Card className="border-rose-200 bg-rose-50 py-3 text-sm text-rose-700">{error}</Card>
+      )}
+
+      {showReturnForm && order.orderStatus === "completed" && (
+        <Card className="p-5 space-y-3 border-orange-200 bg-orange-50/40">
+          <h3 className="text-sm font-bold text-ink">Gửi yêu cầu đổi trả / hoàn tiền</h3>
+          <form className="space-y-3" onSubmit={handleRequestReturn}>
+            <textarea
+              rows={3}
+              required
+              value={returnReason}
+              onChange={(e) => setReturnReason(e.target.value)}
+              placeholder="Mô tả lý do bạn muốn đổi trả hoặc hoàn tiền (VD: sản phẩm bị trầy xước, sai màu...)"
+              className="w-full rounded-xl border border-black/10 bg-white p-3 text-xs text-ink focus:border-[#0071e3] focus:outline-none"
+            />
+            <div className="flex items-center gap-2">
+              <Button type="submit" size="sm" loading={isSubmittingReturn}>
+                Gửi yêu cầu
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => setShowReturnForm(false)}
+              >
+                Đóng
+              </Button>
+            </div>
+          </form>
+        </Card>
+      )}
+
+      {order.orderStatus === "return_requested" && (
+        <Card className="border-orange-200 bg-orange-50 p-4 text-xs text-orange-900 space-y-1">
+          <p className="font-bold">Đang chờ duyệt yêu cầu đổi trả / hoàn tiền</p>
+          {order.returnReason && <p>Lý do: {order.returnReason}</p>}
+        </Card>
+      )}
+
+      {order.orderStatus === "refunded" && (
+        <Card className="border-indigo-200 bg-indigo-50 p-4 text-xs text-indigo-900 space-y-1">
+          <p className="font-bold">Đơn hàng đã được phê duyệt hoàn tiền</p>
+          {order.returnReason && <p>Lý do hoàn trả: {order.returnReason}</p>}
+        </Card>
+      )}
+
+      {order.orderStatus === "completed" && order.returnRejectionNote && (
+        <Card className="border-amber-200 bg-amber-50 p-4 text-xs text-amber-900 space-y-1">
+          <p className="font-bold">Yêu cầu đổi trả trước đó chưa được phê duyệt</p>
+          <p>Phản hồi từ cửa hàng: {order.returnRejectionNote}</p>
+        </Card>
       )}
 
       <SectionHeading

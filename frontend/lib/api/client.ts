@@ -74,6 +74,37 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}) 
   return payload as T;
 }
 
+export async function apiUpload<T>(
+  path: string,
+  formData: FormData,
+  token?: string | null,
+  query?: object
+) {
+  const response = await fetch(buildUrl(path, query), {
+    method: "POST",
+    headers: {
+      ...(token ? { Authorization: `Bearer ${token}` } : {})
+    },
+    body: formData,
+    cache: "no-store"
+  });
+
+  const isJson = response.headers.get("content-type")?.includes("application/json");
+  const payload = isJson ? await response.json() : null;
+
+  if (!response.ok) {
+    const errorPayload = payload as ErrorResponse | null;
+    throw new ApiError(
+      errorPayload?.message ?? "Upload failed",
+      errorPayload?.statusCode ?? response.status,
+      errorPayload?.errorCode,
+      errorPayload?.path
+    );
+  }
+
+  return payload as T;
+}
+
 export function getErrorMessage(error: unknown, fallback = "Something went wrong") {
   if (error instanceof ApiError) {
     return error.message;

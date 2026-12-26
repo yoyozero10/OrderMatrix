@@ -7,7 +7,9 @@ import { Product } from '../products/entities/product.entity';
 import { ProductVariant } from '../products/entities/product-variant.entity';
 import { User } from '../users/entities/user.entity';
 import { Coupon, CouponUsage } from '../coupons/entities';
+import { InventoryModule } from '../inventory/inventory.module';
 import { OrdersService } from './orders.service';
+import { OrderExpirationService } from './order-expiration.service';
 import { OrdersController } from './orders.controller';
 import { AdminOrdersController } from './admin-orders.controller';
 
@@ -25,9 +27,10 @@ import { AdminOrdersController } from './admin-orders.controller';
       Coupon,
       CouponUsage,
     ]),
+    InventoryModule,
   ],
-  providers: [OrdersService],
+  providers: [OrdersService, OrderExpirationService],
   controllers: [OrdersController, AdminOrdersController],
-  exports: [TypeOrmModule],
+  exports: [TypeOrmModule, OrderExpirationService],
 })
 export class OrdersModule {}

@@ -236,8 +236,13 @@ export class AuthService {
       this.context,
     );
 
+    const isDev =
+      (this.configService.get<string>('NODE_ENV') || process.env.NODE_ENV) !==
+      'production';
+
     return {
       message: 'Nếu email tồn tại, bạn sẽ nhận được link đặt lại mật khẩu',
+      ...(isDev ? { devResetToken: resetToken } : {}),
     };
   }
 

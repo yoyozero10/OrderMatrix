@@ -12,6 +12,9 @@ import { VariantOptionValue } from '../../products/entities/variant-option-value
 import { User } from '../../users/entities/user.entity';
 import { Address } from '../../users/entities/address.entity';
 import { Coupon } from '../../coupons/entities/coupon.entity';
+import { Order, OrderItem, OrderStatusHistory } from '../../orders/entities';
+import { Review } from '../../reviews/entities/review.entity';
+import { WishlistItem } from '../../wishlist/entities/wishlist-item.entity';
 
 @Injectable()
 export class SeedService {
@@ -40,8 +43,8 @@ export class SeedService {
 
     await this.clearData();
 
-    await this.seedUsers();
-    this.logger.log('✅ Đã tạo mock users (admin và customer)');
+    const { customer } = await this.seedUsers();
+    this.logger.log('✅ Đã tạo mock users (admin và customer) và sổ địa chỉ mẫu');
 
     const categories = await this.seedCategories();
     this.logger.log(`✅ Đã tạo ${Object.keys(categories).length} danh mục sản phẩm`);
@@ -60,6 +63,9 @@ export class SeedService {
       `✅ Đã tạo ${products.length} sản phẩm, ${variantCount} SKU variants và ${optionValueCount} option values (không trùng lặp)!`,
     );
 
+    await this.seedSampleOrderReviewsAndWishlist(customer, products);
+    this.logger.log('✅ Đã tạo đơn hàng hoàn tất mẫu, đánh giá Verified Purchase và danh sách yêu thích!');
+
     this.logger.log('🎉 Quá trình seed dữ liệu hoàn tất 100%!');
   }
 
@@ -71,6 +77,9 @@ export class SeedService {
     try {
       await queryRunner.query('SET FOREIGN_KEY_CHECKS = 0');
       const tables = [
+        'inventory_logs',
+        'product_reviews',
+        'wishlist_items',
         'coupon_usages',
         'coupons',
         'cart_items',
@@ -161,6 +170,8 @@ export class SeedService {
         isDefault: true,
       }),
     ]);
+
+    return { admin: savedAdmin, customer: savedCustomer };
   }
 
   private async seedCategories(): Promise<Record<string, Category>> {
@@ -1258,5 +1269,124 @@ export class SeedService {
       variantCount,
       optionValueCount: optionValueCache.size,
     };
+  }
+
+  private async seedSampleOrderReviewsAndWishlist(
+    customer: User,
+    products: Product[],
+  ) {
+    const ip16pm = products.find((p) => p.name === 'iPhone 16 Pro Max');
+    const mbp16 = products.find((p) => p.name === 'MacBook Pro 16 M3 Max');
+    const app2 = products.find((p) => p.name === 'AirPods Pro 2 (USB-C)');
+
+    const orderRepo = this.dataSource.getRepository(Order);
+    const orderItemRepo = this.dataSource.getRepository(OrderItem);
+    const historyRepo = this.dataSource.getRepository(OrderStatusHistory);
+    const reviewRepo = this.dataSource.getRepository(Review);
+    const wishlistRepo = this.dataSource.getRepository(WishlistItem);
+
+    // Seed 1 đơn hàng đã hoàn tất để demo Verified Purchase Reviews + luồng Đổi trả/Hoàn tiền
+    if (ip16pm && app2) {
+      const ipVariant = await this.variantRepository.findOne({
+        where: { product: { id: ip16pm.id } },
+        order: { price: 'ASC' },
+      });
+      const apVariant = await this.variantRepository.findOne({
+        where: { product: { id: app2.id } },
+      });
+
+      if (ipVariant && apVariant) {
+        const subtotal = Number(ipVariant.price) + Number(apVariant.price);
+        const order = await orderRepo.save(
+          orderRepo.create({
+            orderCode: 'ORD-20261115-DEMO01',
+            user: customer,
+            subtotalAmount: subtotal,
+            discountAmount: 0,
+            shippingMethod: 'standard',
+            shippingFee: 0,
+            shippingCarrier: 'OrderMatrix Standard',
+            trackingCode: 'OMX-20261115-DEMO01',
+            totalAmount: subtotal,
+            shippingAddress: {
+              fullName: customer.fullName,
+              phone: customer.phone || '0987654321',
+              address: '68 Nguyễn Huệ',
+              ward: 'Phường Bến Nghé',
+              district: 'Quận 1',
+              city: 'TP. Hồ Chí Minh',
+            },
+            paymentMethod: 'COD',
+            paymentStatus: 'paid',
+            orderStatus: 'completed',
+          }),
+        );
+
+        await orderItemRepo.save([
+          orderItemRepo.create({
+            order,
+            variant: ipVariant,
+            productNameSnapshot: ip16pm.name,
+            skuSnapshot: ipVariant.sku,
+            variantSnapshot: { 'Màu sắc': 'Desert Titanium', 'Dung lượng': '256GB' },
+            unitPriceSnapshot: Number(ipVariant.price),
+            quantity: 1,
+            subtotal: Number(ipVariant.price),
+          }),
+          orderItemRepo.create({
+            order,
+            variant: apVariant,
+            productNameSnapshot: app2.name,
+            skuSnapshot: apVariant.sku,
+            variantSnapshot: { 'Màu sắc': 'White' },
+            unitPriceSnapshot: Number(apVariant.price),
+            quantity: 1,
+            subtotal: Number(apVariant.price),
+          }),
+        ]);
+
+        await historyRepo.save(
+          historyRepo.create({
+            order,
+            fromStatus: 'shipping',
+            toStatus: 'completed',
+            note: 'Giao hàng thành công (dữ liệu mẫu)',
+            changedBy: customer.id,
+          }),
+        );
+
+        await reviewRepo.save([
+          reviewRepo.create({
+            product: ip16pm,
+            user: customer,
+            rating: 5,
+            comment:
+              'Màu Desert Titanium ngoài đời cực kỳ sang, viền màn hình siêu mỏng và pin dùng thoải mái cả ngày dài. Đóng gói cẩn thận, giao rất nhanh!',
+            isVerifiedPurchase: true,
+            variantLabel: 'Desert Titanium · 256GB',
+          }),
+          reviewRepo.create({
+            product: app2,
+            user: customer,
+            rating: 5,
+            comment:
+              'Chống ồn chủ động ANC rất êm khi đi máy bay, kết nối mượt giữa iPhone và MacBook. Cổng USB-C tiện lợi hơn hẳn.',
+            isVerifiedPurchase: true,
+            variantLabel: 'White',
+          }),
+        ]);
+      }
+    }
+
+    // Seed vài sản phẩm yêu thích cho tài khoản customer
+    const wishTargets = [mbp16, ip16pm].filter(Boolean) as Product[];
+    for (const prod of wishTargets) {
+      await wishlistRepo.save(
+        wishlistRepo.create({
+          user: customer,
+          product: prod,
+        }),
+      );
+    }
   }
 }

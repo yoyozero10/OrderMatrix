@@ -2,13 +2,15 @@ export type UserRole = "customer" | "admin";
 export type UserStatus = "active" | "inactive";
 
 export type PaymentMethod = "COD" | "MOCK";
-export type PaymentStatus = "pending" | "paid" | "failed";
+export type PaymentStatus = "pending" | "paid" | "refunded" | "failed";
 export type ShippingMethod = "standard" | "express";
 export type OrderStatus =
   | "pending"
   | "processing"
   | "shipping"
   | "completed"
+  | "return_requested"
+  | "refunded"
   | "cancelled";
 
 export interface UserAddress {
@@ -87,8 +89,48 @@ export interface ProductListItem {
   primaryImage: string | null;
   colors?: string[];
   colorSwatches?: ProductColorSwatch[];
+  averageRating?: number;
+  reviewCount?: number;
+  addedAt?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface ProductFilterFacets {
+  colors: { value: string; colorCode: string }[];
+  capacities: string[];
+  rams: string[];
+  ssds: string[];
+  priceRange: { min: number; max: number };
+}
+
+export interface ProductReview {
+  id: string;
+  rating: number;
+  comment: string;
+  isVerifiedPurchase: boolean;
+  variantLabel?: string | null;
+  user: {
+    id: string;
+    fullName: string;
+    avatar?: string | null;
+  } | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ProductReviewsResponse {
+  averageRating: number;
+  totalReviews: number;
+  distribution: Record<number, number>;
+  reviews: ProductReview[];
+}
+
+export interface ReviewEligibility {
+  hasPurchased: boolean;
+  hasReviewed: boolean;
+  canReview: boolean;
+  existingReview: ProductReview | null;
 }
 
 export interface ProductOptionValue {
@@ -129,6 +171,8 @@ export interface ProductDetail {
   basePrice?: number;
   maxPrice?: number;
   stock?: number;
+  averageRating?: number;
+  reviewCount?: number;
   status: "active" | "inactive";
   category: {
     id: string;
@@ -260,6 +304,10 @@ export interface Order {
   shippingFee?: number;
   shippingCarrier?: string | null;
   trackingCode?: string | null;
+  returnReason?: string | null;
+  returnRequestedAt?: string | null;
+  refundedAt?: string | null;
+  returnRejectionNote?: string | null;
   note?: string | null;
   shippingAddress: ShippingAddress;
   paymentMethod: PaymentMethod;
@@ -288,6 +336,9 @@ export interface OrderSummary {
   shippingFee?: number;
   shippingCarrier?: string | null;
   trackingCode?: string | null;
+  returnReason?: string | null;
+  returnRequestedAt?: string | null;
+  refundedAt?: string | null;
   paymentMethod: PaymentMethod;
   paymentStatus: PaymentStatus;
   orderStatus: OrderStatus;
@@ -332,15 +383,81 @@ export interface AdminUserDetail extends User {
   }>;
 }
 
+export interface TopSellingProduct {
+  productName: string;
+  sku: string;
+  unitsSold: number;
+  revenue: number;
+}
+
 export interface OrderStats {
   totalOrders: number;
   totalRevenue: number;
+  completedOrders?: number;
+  cancelledOrders?: number;
+  refundedOrders?: number;
+  cancellationRate?: number;
+  averageOrderValue?: number;
+  lowStockCount?: number;
+  outOfStockCount?: number;
   ordersByStatus: Partial<Record<OrderStatus, number>>;
   revenueByMonth: Array<{
     month: string;
     revenue: number;
     orders: number;
   }>;
+  topProducts?: TopSellingProduct[];
+}
+
+export interface StoredFileResponse {
+  key: string;
+  url: string;
+  filename: string;
+  mimetype: string;
+  size: number;
+  provider: "local" | "s3" | "cloudinary";
+}
+
+export type InventoryChangeType =
+  | "order_deduct"
+  | "order_cancel_restore"
+  | "order_refund_restore"
+  | "admin_adjust"
+  | "restock";
+
+export interface InventoryLogItem {
+  id: string;
+  productNameSnapshot: string;
+  skuSnapshot: string;
+  changeType: InventoryChangeType;
+  quantityDelta: number;
+  previousStock: number;
+  newStock: number;
+  referenceCode?: string | null;
+  note?: string | null;
+  actor?: {
+    id: string;
+    fullName: string;
+    email: string;
+  } | null;
+  createdAt: string;
+}
+
+export interface LowStockVariant {
+  id: string;
+  sku: string;
+  price: number;
+  stock: number;
+  status: string;
+  imageUrl?: string | null;
+  product: {
+    id: string;
+    name: string;
+  } | null;
+  optionValues: {
+    optionType: string;
+    value: string;
+  }[];
 }
 
 export interface PaginationMeta {
@@ -393,6 +510,9 @@ export interface ProductFilters {
   categoryId?: string;
   minPrice?: number;
   maxPrice?: number;
+  color?: string;
+  optionValue?: string;
+  inStockOnly?: boolean;
   sortBy?: "price_asc" | "price_desc" | "newest" | "name_asc";
 }
 

@@ -16,8 +16,32 @@ const headingFont = Space_Grotesk({
 });
 
 export const metadata: Metadata = {
-  title: "OrderMatrix | Online Ordering Dashboard",
-  description: "Frontend for online ordering and order management system"
+  title: {
+    default: "OrderMatrix | Hệ sinh thái Apple & Quản lý biến thể SKU",
+    template: "%s | OrderMatrix"
+  },
+  description:
+    "Nền tảng thương mại điện tử hiệu năng cao với ma trận biến thể SKU đa chiều, kiểm soát tồn kho giao dịch nguyên tử và trải nghiệm Apple Liquid Glass.",
+  keywords: [
+    "OrderMatrix",
+    "Apple Store",
+    "iPhone 16 Pro Max",
+    "MacBook Pro M3 Max",
+    "iPad Pro M4",
+    "E-Commerce SKU Matrix"
+  ],
+  openGraph: {
+    type: "website",
+    locale: "vi_VN",
+    siteName: "OrderMatrix",
+    title: "OrderMatrix | Hệ sinh thái Apple & Quản lý biến thể SKU",
+    description:
+      "Mua sắm iPhone, MacBook, iPad, Apple Watch chính hãng với cấu hình SKU đa chiều, tồn kho thời gian thực và giao hàng hỏa tốc."
+  },
+  robots: {
+    index: true,
+    follow: true
+  }
 };
 
 export default function RootLayout({
@@ -26,12 +50,14 @@ export default function RootLayout({
   children: ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="vi">
       <body className={`${bodyFont.variable} ${headingFont.variable}`}>
         <AppProviders>
           <div className="min-h-screen">
             <MainHeader />
-            <main className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 sm:py-8">{children}</main>
+            <main className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
+              {children}
+            </main>
           </div>
         </AppProviders>
       </body>

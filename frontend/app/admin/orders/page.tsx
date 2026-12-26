@@ -26,6 +26,7 @@ export default function AdminOrdersPage() {
   const [trackingDrafts, setTrackingDrafts] = useState<
     Record<string, { carrier: string; trackingCode: string }>
   >({});
+  const [returnNotes, setReturnNotes] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -56,7 +57,11 @@ export default function AdminOrdersPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [auth.accessToken, statusFilter]);
 
-  const updateOrderStatus = async (orderId: string, status: OrderStatus) => {
+  const updateOrderStatus = async (
+    orderId: string,
+    status: OrderStatus,
+    customNote?: string
+  ) => {
     if (!auth.accessToken) return;
     setUpdatingId(orderId);
     setError(null);
@@ -64,13 +69,16 @@ export default function AdminOrdersPage() {
     const draft = trackingDrafts[orderId];
     try {
       const updated = await adminApi.updateOrderStatus(auth.accessToken, orderId, status, {
+        note: customNote,
         shippingCarrier: draft?.carrier?.trim() || undefined,
         trackingCode: draft?.trackingCode?.trim() || undefined
       });
       setNotice(
-        updated.trackingCode
+        updated.trackingCode && status === "shipping"
           ? `Đã cập nhật đơn ${updated.orderCode} sang "${status}" (Mã vận đơn: ${updated.trackingCode}).`
-          : `Đã cập nhật đơn ${updated.orderCode} sang "${status}".`
+          : status === "refunded"
+            ? `Đã duyệt hoàn tiền và hoàn lại tồn kho cho đơn ${updated.orderCode}.`
+            : `Đã cập nhật đơn ${updated.orderCode} sang "${status}".`
       );
       await fetchOrders(meta?.page || 1);
     } catch (updateError) {
@@ -85,7 +93,7 @@ export default function AdminOrdersPage() {
       <SectionHeading
         eyebrow="Admin"
         title="Quản lý Đơn hàng & Vận đơn"
-        description="Tra cứu, cập nhật trạng thái đơn hàng và gắn mã vận đơn khi giao hàng."
+        description="Tra cứu, cập nhật trạng thái đơn hàng, gắn mã vận đơn và xử lý yêu cầu đổi trả / hoàn tiền."
       />
 
       <Card className="flex flex-col gap-2 md:flex-row">
@@ -212,8 +220,61 @@ export default function AdminOrdersPage() {
                       loading={updatingId === order.id}
                       onClick={() => void updateOrderStatus(order.id, "shipping")}
                     >
-                      Giao hàng & tạo vận đơn
+                      Giao hàng &amp; tạo vận đơn
                     </Button>
+                  </div>
+                )}
+
+                {/* Return / Refund approval panel when customer requested a return */}
+                {order.orderStatus === "return_requested" && (
+                  <div className="space-y-2.5 pt-2.5 border-t border-orange-200 bg-orange-50/50 rounded-xl p-3">
+                    <div className="text-xs text-orange-950">
+                      <span className="font-bold">Yêu cầu hoàn trả từ khách: </span>
+                      <span>{order.returnReason || "Không có ghi chú lý do"}</span>
+                    </div>
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <Input
+                        placeholder="Ghi chú duyệt / lý do từ chối (tuỳ chọn)"
+                        value={returnNotes[order.id] ?? ""}
+                        onChange={(e) =>
+                          setReturnNotes((prev) => ({
+                            ...prev,
+                            [order.id]: e.target.value
+                          }))
+                        }
+                      />
+                      <div className="flex items-center gap-2 shrink-0">
+                        <Button
+                          size="sm"
+                          loading={updatingId === order.id}
+                          onClick={() =>
+                            void updateOrderStatus(
+                              order.id,
+                              "refunded",
+                              returnNotes[order.id]?.trim() ||
+                                "Admin duyệt hoàn tiền & hoàn kho"
+                            )
+                          }
+                        >
+                          Duyệt hoàn tiền &amp; hoàn kho
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          loading={updatingId === order.id}
+                          onClick={() =>
+                            void updateOrderStatus(
+                              order.id,
+                              "completed",
+                              returnNotes[order.id]?.trim() ||
+                                "Yêu cầu đổi trả không đủ điều kiện phê duyệt"
+                            )
+                          }
+                        >
+                          Từ chối
+                        </Button>
+                      </div>
+                    </div>
                   </div>
                 )}
               </div>

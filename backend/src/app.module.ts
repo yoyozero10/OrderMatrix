@@ -14,6 +14,11 @@ import { CartModule } from './cart/cart.module';
 import { OrdersModule } from './orders/orders.module';
 import { OptionsModule } from './options/options.module';
 import { CouponsModule } from './coupons/coupons.module';
+import { ReviewsModule } from './reviews/reviews.module';
+import { WishlistModule } from './wishlist/wishlist.module';
+import { UploadsModule } from './uploads/uploads.module';
+import { InventoryModule } from './inventory/inventory.module';
+import { CacheModule } from './common/cache/cache.module';
 import { LoggerModule } from './common/logger';
 import { HttpExceptionFilter } from './common/filters';
 import { LoggingInterceptor } from './common/interceptors';
@@ -34,7 +39,14 @@ import { LoggingInterceptor } from './common/interceptors';
         password: configService.get('DB_PASSWORD'),
         database: configService.get('DB_DATABASE'),
         entities: [__dirname + '/**/*.entity{.ts,.js}'],
-        synchronize: configService.get('NODE_ENV') !== 'production', // ONLY for development!
+        migrations: [__dirname + '/database/migrations/*{.ts,.js}'],
+        migrationsRun:
+          configService.get('DB_RUN_MIGRATIONS') === 'true' ||
+          configService.get('NODE_ENV') === 'production',
+        synchronize:
+          configService.get('DB_SYNCHRONIZE') !== undefined
+            ? configService.get('DB_SYNCHRONIZE') === 'true'
+            : configService.get('NODE_ENV') !== 'production',
       }),
       inject: [ConfigService],
     }),
@@ -48,6 +60,7 @@ import { LoggingInterceptor } from './common/interceptors';
     ]),
 
     LoggerModule,
+    CacheModule,
     AuthModule,
     UsersModule,
     CategoriesModule,
@@ -56,6 +69,10 @@ import { LoggingInterceptor } from './common/interceptors';
     OrdersModule,
     OptionsModule,
     CouponsModule,
+    ReviewsModule,
+    WishlistModule,
+    UploadsModule,
+    InventoryModule,
   ],
   controllers: [AppController, HealthController],
   providers: [

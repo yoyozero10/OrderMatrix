@@ -2,45 +2,55 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Category } from './entities/category.entity';
 import { CreateCategoryDto, UpdateCategoryDto } from './dto';
+import { CatalogCacheService } from '../common/cache/catalog-cache.service';
 
 @Injectable()
 export class CategoriesService {
   constructor(
     @InjectRepository(Category)
     private categoryRepository: Repository<Category>,
+    @Optional()
+    private cacheService?: CatalogCacheService,
   ) {}
 
   /**
    * Lấy tất cả categories, sắp xếp theo tên
-   * Bao gồm số lượng products trong mỗi category
+   * Bao gồm số lượng products trong mỗi category (cached 60s)
    */
   async findAll(): Promise<any[]> {
-    const categories = await this.categoryRepository
-      .createQueryBuilder('category')
-      .leftJoin('category.products', 'product')
-      .select([
-        'category.id',
-        'category.name',
-        'category.description',
-        'category.image',
-        'category.createdAt',
-        'category.updatedAt',
-      ])
-      .addSelect('COUNT(product.id)', 'productCount')
-      .groupBy('category.id')
-      .orderBy('category.name', 'ASC')
-      .getRawAndEntities();
+    const loader = async () => {
+      const categories = await this.categoryRepository
+        .createQueryBuilder('category')
+        .leftJoin('category.products', 'product')
+        .select([
+          'category.id',
+          'category.name',
+          'category.description',
+          'category.image',
+          'category.createdAt',
+          'category.updatedAt',
+        ])
+        .addSelect('COUNT(product.id)', 'productCount')
+        .groupBy('category.id')
+        .orderBy('category.name', 'ASC')
+        .getRawAndEntities();
 
-    // Merge entity data with productCount
-    return categories.entities.map((category, index) => ({
-      ...category,
-      productCount: parseInt(categories.raw[index].productCount) || 0,
-    }));
+      return categories.entities.map((category, index) => ({
+        ...category,
+        productCount: parseInt(categories.raw[index].productCount) || 0,
+      }));
+    };
+
+    if (this.cacheService) {
+      return this.cacheService.getOrSet('catalog:categories', 60, loader);
+    }
+    return loader();
   }
 
   /**
@@ -66,6 +76,7 @@ export class CategoriesService {
     });
 
     const saved = await this.categoryRepository.save(category);
+    await this.cacheService?.invalidatePrefix('catalog:');
     return saved;
   }
 
@@ -88,7 +99,9 @@ export class CategoriesService {
     if (dto.description !== undefined) category.description = dto.description;
     if (dto.image !== undefined) category.image = dto.image;
 
-    return this.categoryRepository.save(category);
+    const saved = await this.categoryRepository.save(category);
+    await this.cacheService?.invalidatePrefix('catalog:');
+    return saved;
   }
 
   /**
@@ -119,6 +132,7 @@ export class CategoriesService {
     }
 
     await this.categoryRepository.remove(category);
+    await this.cacheService?.invalidatePrefix('catalog:');
     return { message: 'Xóa danh mục thành công' };
   }
 }

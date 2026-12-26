@@ -92,3 +92,15 @@ a:active {
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+
+@media print {
+  header,
+  nav,
+  aside {
+    display: none !important;
+  }
+
+  body {
+    background: #ffffff !important;
+  }
+}

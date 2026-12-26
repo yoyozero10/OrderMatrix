@@ -6,7 +6,7 @@
 [![TailwindCSS](https://img.shields.io/badge/TailwindCSS-3.4-38B2AC?style=flat&logo=tailwind-css)](https://tailwindcss.com/)
 [![MySQL](https://img.shields.io/badge/MySQL-8.0-4479A1?style=flat&logo=mysql)](https://www.mysql.com/)
 [![TypeORM](https://img.shields.io/badge/TypeORM-0.3-FE0979?style=flat&logo=typeorm)](https://typeorm.io/)
-[![Jest](https://img.shields.io/badge/Jest-65%20Tests%20Passed-C21325?style=flat&logo=jest)](https://jestjs.io/)
+[![Jest](https://img.shields.io/badge/Jest-85%20Tests%20Passed-C21325?style=flat&logo=jest)](https://jestjs.io/)
 [![License](https://img.shields.io/badge/License-MIT-green?style=flat)](LICENSE)
 
 An enterprise-grade, high-concurrency e-commerce order management and multi-dimensional SKU matrix platform. Built with **Next.js 14 App Router**, **NestJS 11**, and **MySQL 8** with **TypeORM**, featuring strict transaction isolation, pessimistic write locking, a promotions engine, and an **Apple Liquid Glass** design system.
@@ -308,6 +308,12 @@ npm test
 PASS src/app.controller.spec.ts
 PASS src/categories/categories.service.spec.ts
 PASS src/cart/cart.service.spec.ts
+PASS src/common/cache/catalog-cache.service.spec.ts
+PASS src/orders/order-expiration.service.spec.ts
+PASS src/uploads/local-storage.service.spec.ts
+PASS src/inventory/inventory.service.spec.ts
+PASS src/reviews/reviews.service.spec.ts
+PASS src/wishlist/wishlist.service.spec.ts
 PASS src/users/addresses.service.spec.ts
 PASS src/users/users.service.spec.ts
 PASS src/coupons/coupons.service.spec.ts
@@ -317,8 +323,8 @@ PASS src/users/users.controller.spec.ts
 PASS src/products/products.service.spec.ts
 PASS src/auth/auth.controller.spec.ts
 
-Test Suites: 11 passed, 11 total
-Tests:       65 passed, 65 total
+Test Suites: 17 passed, 17 total
+Tests:       85 passed, 85 total
 Snapshots:   0 total
 Time:        2.42 s
 ```

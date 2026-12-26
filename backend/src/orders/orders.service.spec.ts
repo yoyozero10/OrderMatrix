@@ -441,6 +441,58 @@ describe('OrdersService', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
+  it('allows customer to request return on completed order and admin to approve refund with stock restore', async () => {
+    const updateQueryBuilder = {
+      update: jest.fn().mockReturnThis(),
+      set: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      execute: jest.fn().mockResolvedValue(undefined),
+    };
+
+    const completedOrder: any = {
+      id: 'order-ret',
+      orderCode: 'ORD-20261226-RET001',
+      user: { id: 'user-1' },
+      orderStatus: 'completed',
+      paymentMethod: 'COD',
+      paymentStatus: 'paid',
+      totalAmount: 34_990_000,
+      items: [{ quantity: 1, variant: { id: 'var-1' } }],
+    };
+
+    const returnManager = {
+      findOne: jest.fn().mockResolvedValueOnce(completedOrder),
+      create: jest.fn((entity, data) => data),
+      save: jest.fn().mockResolvedValue(undefined),
+    };
+    dataSourceMock.transaction.mockImplementationOnce((cb) => cb(returnManager));
+
+    const requested = await service.requestReturn('user-1', 'order-ret', {
+      reason: 'Sản phẩm bị lỗi màn hình khi mở hộp',
+    });
+    expect(requested.orderStatus).toBe('return_requested');
+    expect(requested.returnReason).toBe('Sản phẩm bị lỗi màn hình khi mở hộp');
+
+    const refundManager = {
+      findOne: jest
+        .fn()
+        .mockResolvedValueOnce(completedOrder)
+        .mockImplementationOnce(async () => ({ ...completedOrder })),
+      createQueryBuilder: jest.fn(() => updateQueryBuilder),
+      create: jest.fn((entity, data) => data),
+      save: jest.fn().mockResolvedValue(undefined),
+    };
+    dataSourceMock.transaction.mockImplementationOnce((cb) => cb(refundManager));
+
+    const refunded = await service.updateOrderStatus('order-ret', 'admin-1', {
+      status: 'refunded',
+      note: 'Đã kiểm tra và duyệt hoàn tiền',
+    });
+    expect(refunded.orderStatus).toBe('refunded');
+    expect(refunded.paymentStatus).toBe('refunded');
+    expect(updateQueryBuilder.execute).toHaveBeenCalled();
+  });
+
   it('applies coupon with pessimistic lock and calculates discount correctly', async () => {
     const updateQueryBuilder = {
       update: jest.fn().mockReturnThis(),

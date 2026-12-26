@@ -51,6 +51,18 @@ export class Order extends BaseEntity {
   @Column({ type: 'varchar', length: 128, nullable: true })
   idempotencyKey?: string | null;
 
+  @Column({ type: 'varchar', length: 500, nullable: true })
+  returnReason?: string | null;
+
+  @Column({ type: 'timestamp', nullable: true })
+  returnRequestedAt?: Date | null;
+
+  @Column({ type: 'timestamp', nullable: true })
+  refundedAt?: Date | null;
+
+  @Column({ type: 'varchar', length: 500, nullable: true })
+  returnRejectionNote?: string | null;
+
   @Column('json')
   shippingAddress: object;
 
@@ -59,14 +71,22 @@ export class Order extends BaseEntity {
 
   @Column({
     type: 'enum',
-    enum: ['pending', 'paid', 'failed'],
+    enum: ['pending', 'paid', 'refunded', 'failed'],
     default: 'pending',
   })
   paymentStatus: string;
 
   @Column({
     type: 'enum',
-    enum: ['pending', 'processing', 'shipping', 'completed', 'cancelled'],
+    enum: [
+      'pending',
+      'processing',
+      'shipping',
+      'completed',
+      'return_requested',
+      'refunded',
+      'cancelled',
+    ],
     default: 'pending',
   })
   orderStatus: string;

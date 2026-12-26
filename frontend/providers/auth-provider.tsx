@@ -11,6 +11,7 @@ import {
 } from "react";
 import { authApi, userApi } from "@/lib/api/services";
 import type { LoginResponse, User } from "@/lib/api/types";
+import { mergeGuestCartToServer, notifyCartUpdated } from "@/lib/guest-cart";
 
 type AuthState = {
   user: User | null;
@@ -65,6 +66,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         accessToken: payload.accessToken,
         refreshToken: payload.refreshToken
       });
+      // Tự động gộp giỏ hàng khách vãng lai (localStorage) vào giỏ hàng DB ngay khi đăng nhập
+      void mergeGuestCartToServer(payload.accessToken).finally(() => {
+        notifyCartUpdated();
+      });
     },
     [persist]
   );
@@ -97,6 +102,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const next = { user: null, accessToken: null, refreshToken: null };
     setState(next);
     window.localStorage.removeItem(AUTH_STORAGE_KEY);
+    notifyCartUpdated();
   }, [state.accessToken]);
 
   const value = useMemo<AuthContextValue>(

@@ -59,7 +59,15 @@ export default function LoginPage() {
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold uppercase tracking-[0.14em] text-slate">Password</label>
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-semibold uppercase tracking-[0.14em] text-slate">Password</label>
+              <Link
+                href="/forgot-password"
+                className="text-xs font-semibold text-[#0071e3] hover:underline"
+              >
+                Quên mật khẩu?
+              </Link>
+            </div>
             <Input
               type="password"
               required

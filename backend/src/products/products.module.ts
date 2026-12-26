@@ -7,6 +7,8 @@ import { OptionType } from './entities/option-type.entity';
 import { OptionValue } from './entities/option-value.entity';
 import { VariantOptionValue } from './entities/variant-option-value.entity';
 import { Category } from '../categories/entities/category.entity';
+import { Review } from '../reviews/entities/review.entity';
+import { InventoryModule } from '../inventory/inventory.module';
 import { ProductsService } from './products.service';
 import { ProductsController } from './products.controller';
 import { AdminProductsController } from './admin-products.controller';
@@ -21,7 +23,9 @@ import { AdminProductsController } from './admin-products.controller';
       OptionValue,
       VariantOptionValue,
       Category,
+      Review,
     ]),
+    InventoryModule,
   ],
   controllers: [ProductsController, AdminProductsController],
   providers: [ProductsService],

@@ -7,6 +7,7 @@ import {
   Body,
   Param,
   Query,
+  Request,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -132,8 +133,9 @@ export class AdminProductsController {
     @Param('id') productId: string,
     @Param('variantId') variantId: string,
     @Body() dto: UpdateVariantDto,
+    @Request() req,
   ) {
-    return this.productsService.updateVariant(productId, variantId, dto);
+    return this.productsService.updateVariant(productId, variantId, dto, req.user?.id);
   }
 
   @Delete(':id/variants/:variantId')

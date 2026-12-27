@@ -1,6 +1,6 @@
 "use client";
 
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Button, ButtonLink } from "@/components/ui/button";
@@ -53,16 +53,36 @@ export function ProductDetailClient({
 }: ProductDetailClientProps) {
   const params = useParams();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const requestedColor = searchParams.get("color")?.trim() || null;
   const auth = useAuth();
   const wishlist = useWishlist();
 
   const productId = propProductId || (params?.id as string);
 
+  const pickInitialVariant = (
+    prod: ProductDetail,
+    preferredColor: string | null
+  ): ProductVariantItem | null => {
+    const activeVars = (prod.variants ?? []).filter((v) => v.status === "active");
+    if (preferredColor) {
+      const target = preferredColor.toLowerCase();
+      const colorMatched = activeVars.filter((v) =>
+        (v.optionValues ?? []).some(
+          (ov) => ov.value.trim().toLowerCase() === target
+        )
+      );
+      if (colorMatched.length > 0) {
+        return colorMatched.find((v) => v.stock > 0) || colorMatched[0];
+      }
+    }
+    return activeVars.find((v) => v.stock > 0) || activeVars[0] || null;
+  };
+
   const [product, setProduct] = useState<ProductDetail | null>(initialProduct);
   const [activeImage, setActiveImage] = useState<string>(() => {
     if (!initialProduct) return "";
-    const activeVars = (initialProduct.variants ?? []).filter((v) => v.status === "active");
-    const initVar = activeVars.find((v) => v.stock > 0) || activeVars[0] || null;
+    const initVar = pickInitialVariant(initialProduct, requestedColor);
     const primary =
       initialProduct.images?.find((img) => img.isPrimary)?.imageUrl ||
       initialProduct.images?.[0]?.imageUrl ||
@@ -71,8 +91,7 @@ export function ProductDetailClient({
   });
   const [selectedOptions, setSelectedOptions] = useState<Record<string, string>>(() => {
     if (!initialProduct) return {};
-    const activeVars = (initialProduct.variants ?? []).filter((v) => v.status === "active");
-    const initVar = activeVars.find((v) => v.stock > 0) || activeVars[0] || null;
+    const initVar = pickInitialVariant(initialProduct, requestedColor);
     if (initVar?.optionValues?.length) {
       return selectionFromVariant(initVar);
     }
@@ -103,9 +122,7 @@ export function ProductDetailClient({
       prod.images?.[0]?.imageUrl ||
       "";
 
-    const activeVariants = (prod.variants ?? []).filter((v) => v.status === "active");
-    const initialVariant =
-      activeVariants.find((v) => v.stock > 0) || activeVariants[0] || null;
+    const initialVariant = pickInitialVariant(prod, requestedColor);
 
     if (initialVariant && initialVariant.optionValues?.length) {
       setSelectedOptions(selectionFromVariant(initialVariant));
@@ -152,6 +169,7 @@ export function ProductDetailClient({
     };
 
     void fetchProduct();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [productId, initialProduct]);
 
   const loadReviews = async () => {

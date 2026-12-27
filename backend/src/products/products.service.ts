@@ -333,27 +333,34 @@ export class ProductsService {
         0,
       );
 
-      // Deduplicate color swatches in displayOrder
+      // Deduplicate color swatches in displayOrder with representative variant imageUrl
       const swatchMap = new Map<
         string,
-        { name: string; colorCode: string; displayOrder: number }
+        { name: string; colorCode: string; imageUrl: string | null; displayOrder: number }
       >();
       for (const variant of activeVariants) {
+        const variantImg = variant.imageUrl || null;
         for (const vov of variant.optionValues ?? []) {
           const ov = vov.optionValue;
-          if (ov?.colorCode && !swatchMap.has(ov.id)) {
-            swatchMap.set(ov.id, {
-              name: ov.value,
-              colorCode: ov.colorCode,
-              displayOrder: ov.displayOrder ?? 0,
-            });
+          if (ov?.colorCode) {
+            const existing = swatchMap.get(ov.id);
+            if (!existing) {
+              swatchMap.set(ov.id, {
+                name: ov.value,
+                colorCode: ov.colorCode,
+                imageUrl: variantImg,
+                displayOrder: ov.displayOrder ?? 0,
+              });
+            } else if (!existing.imageUrl && variantImg) {
+              existing.imageUrl = variantImg;
+            }
           }
         }
       }
 
       const colorSwatches = Array.from(swatchMap.values())
         .sort((a, b) => a.displayOrder - b.displayOrder)
-        .map(({ name, colorCode }) => ({ name, colorCode }));
+        .map(({ name, colorCode, imageUrl }) => ({ name, colorCode, imageUrl }));
 
       const colors = Array.from(new Set(colorSwatches.map((s) => s.colorCode)));
       const ratingStats = ratingsByProduct.get(product.id);

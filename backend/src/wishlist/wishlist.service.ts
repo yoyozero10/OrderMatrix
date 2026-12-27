@@ -89,12 +89,25 @@ export class WishlistService {
       const maxPrice = prices.length > 0 ? Math.max(...prices) : minPrice;
       const totalStock = activeVariants.reduce((sum, v) => sum + Number(v.stock ?? 0), 0);
 
-      const swatchMap = new Map<string, { name: string; colorCode: string }>();
+      const swatchMap = new Map<
+        string,
+        { name: string; colorCode: string; imageUrl: string | null }
+      >();
       for (const v of activeVariants) {
+        const variantImg = v.imageUrl || null;
         for (const vov of v.optionValues ?? []) {
           const ov = vov.optionValue;
-          if (ov?.colorCode && !swatchMap.has(ov.id)) {
-            swatchMap.set(ov.id, { name: ov.value, colorCode: ov.colorCode });
+          if (ov?.colorCode) {
+            const existing = swatchMap.get(ov.id);
+            if (!existing) {
+              swatchMap.set(ov.id, {
+                name: ov.value,
+                colorCode: ov.colorCode,
+                imageUrl: variantImg,
+              });
+            } else if (!existing.imageUrl && variantImg) {
+              existing.imageUrl = variantImg;
+            }
           }
         }
       }

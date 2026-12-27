@@ -70,6 +70,7 @@ export interface ProductImage {
 export interface ProductColorSwatch {
   name: string;
   colorCode: string;
+  imageUrl?: string | null;
 }
 
 export interface ProductListItem {

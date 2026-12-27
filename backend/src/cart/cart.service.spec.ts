@@ -168,4 +168,73 @@ describe('CartService', () => {
       service.updateCartItem('user-1', 'item-1', { quantity: 4 }),
     ).rejects.toThrow(ForbiddenException);
   });
+
+  it('recovers cleanly when concurrent getCart hits ER_DUP_ENTRY', async () => {
+    cartRepositoryMock.findOne
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({
+        id: 'cart-concurrent',
+        createdAt: new Date('2026-03-10T00:00:00.000Z'),
+        updatedAt: new Date('2026-03-10T00:00:00.000Z'),
+        items: [],
+      });
+    cartRepositoryMock.create.mockReturnValue({
+      user: { id: 'user-1' },
+      items: [],
+    });
+    cartRepositoryMock.save.mockRejectedValueOnce({
+      driverError: { code: 'ER_DUP_ENTRY', errno: 1062 },
+    });
+
+    await expect(service.getCart('user-1')).resolves.toMatchObject({
+      id: 'cart-concurrent',
+      totalItems: 0,
+      totalAmount: 0,
+    });
+  });
+
+  it('recovers cleanly when concurrent addToCart hits ER_DUP_ENTRY while creating cart', async () => {
+    const manager = {
+      findOne: jest
+        .fn()
+        .mockResolvedValueOnce({
+          id: 'var-1',
+          stock: 5,
+          status: 'active',
+          product: { id: 'product-1', name: 'Keyboard' },
+        })
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ id: 'cart-concurrent' })
+        .mockResolvedValueOnce(null),
+      create: jest.fn((_entity, payload) => payload),
+      save: jest
+        .fn()
+        .mockRejectedValueOnce({
+          driverError: { code: 'ER_DUP_ENTRY', errno: 1062 },
+        })
+        .mockResolvedValueOnce({ id: 'item-new', quantity: 1 }),
+    };
+
+    dataSourceMock.transaction.mockImplementation(async (callback) =>
+      callback(manager),
+    );
+    jest.spyOn(service, 'getCart').mockResolvedValue({
+      id: 'cart-concurrent',
+      items: [],
+      totalItems: 1,
+      totalAmount: 150,
+    });
+
+    await expect(
+      service.addToCart('user-1', { variantId: 'var-1', quantity: 1 }),
+    ).resolves.toMatchObject({
+      id: 'cart-concurrent',
+      totalItems: 1,
+    });
+
+    expect(manager.findOne).toHaveBeenCalledWith(Cart, {
+      where: { user: { id: 'user-1' } },
+      lock: { mode: 'pessimistic_write' },
+    });
+  });
 });

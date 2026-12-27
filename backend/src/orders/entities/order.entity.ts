@@ -66,8 +66,14 @@ export class Order extends BaseEntity {
   @Column('json')
   shippingAddress: object;
 
-  @Column({ type: 'enum', enum: ['COD', 'MOCK'] })
+  @Column({ type: 'enum', enum: ['COD', 'MOCK', 'SEPAY'] })
   paymentMethod: string;
+
+  @Column({ type: 'varchar', length: 120, nullable: true })
+  paymentReference?: string | null;
+
+  @Column({ type: 'timestamp', nullable: true })
+  paidAt?: Date | null;
 
   @Column({
     type: 'enum',

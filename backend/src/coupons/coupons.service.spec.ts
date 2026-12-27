@@ -17,6 +17,7 @@ describe('CouponsService', () => {
     find: jest.fn(),
     create: jest.fn((dto) => dto),
     save: jest.fn((coupon) => Promise.resolve({ id: 'coupon-uuid', ...coupon })),
+    remove: jest.fn(),
   };
 
   const mockCouponUsageRepository = {
@@ -287,6 +288,27 @@ describe('CouponsService', () => {
       expect(mockCouponRepository.find).toHaveBeenCalledWith({
         order: { createdAt: 'DESC' },
       });
+    });
+  });
+
+  describe('deleteCoupon', () => {
+    it('removes an existing coupon and returns confirmation message', async () => {
+      const coupon = { id: 'coupon-1', code: 'FLASH25' };
+      mockCouponRepository.findOne.mockResolvedValue(coupon);
+      mockCouponRepository.remove.mockResolvedValue(coupon);
+
+      await expect(service.deleteCoupon('coupon-1')).resolves.toEqual({
+        message: 'Đã xóa mã giảm giá "FLASH25"',
+      });
+      expect(mockCouponRepository.remove).toHaveBeenCalledWith(coupon);
+    });
+
+    it('throws NotFoundException when deleting a non-existent coupon', async () => {
+      mockCouponRepository.findOne.mockResolvedValue(null);
+
+      await expect(service.deleteCoupon('missing')).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
     });
   });
 });

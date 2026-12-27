@@ -69,13 +69,13 @@ export class CreateOrderDto {
   shippingAddress: ShippingAddressDto;
 
   @ApiPropertyOptional({
-    example: 'COD',
-    enum: ['COD', 'MOCK'],
+    example: 'SEPAY',
+    enum: ['COD', 'MOCK', 'SEPAY'],
     description: 'Phương thức thanh toán',
   })
   @IsOptional()
-  @IsIn(['COD', 'MOCK'], {
-    message: 'Phương thức thanh toán phải là COD hoặc MOCK',
+  @IsIn(['COD', 'MOCK', 'SEPAY'], {
+    message: 'Phương thức thanh toán phải là COD, MOCK hoặc SEPAY',
   })
   paymentMethod?: string;
 

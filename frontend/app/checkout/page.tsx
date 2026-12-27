@@ -22,6 +22,7 @@ import { BUY_NOW_KEY, CART_SELECTION_KEY, readBuyNow, type BuyNowSnapshot } from
 
 const PAYMENT_METHOD_OPTIONS: { value: PaymentMethod; label: string }[] = [
   { value: "COD", label: "Thanh toán khi nhận hàng (COD)" },
+  { value: "SEPAY", label: "Chuyển khoản VietQR tự động (SePay)" },
   { value: "MOCK", label: "Thanh toán trực tuyến giả lập (MOCK)" }
 ];
 
@@ -581,6 +582,11 @@ function CheckoutPageContent() {
                   </option>
                 ))}
               </Select>
+              {paymentMethod === "SEPAY" && (
+                <p className="rounded-xl border border-moss/20 bg-moss/[0.04] px-3.5 py-2.5 text-xs text-moss">
+                  Sau khi xác nhận đơn, mã <strong>VietQR SePay</strong> kèm số tiền và nội dung chuyển khoản sẽ hiển thị ngay. Đơn hàng tự động chuyển sang <em>Đã thanh toán</em> ngay khi ngân hàng nhận tiền.
+                </p>
+              )}
             </div>
 
             <div className="sm:col-span-2 space-y-1.5">

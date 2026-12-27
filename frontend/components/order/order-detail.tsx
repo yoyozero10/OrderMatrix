@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { StatusPill } from "@/components/order/status-pill";
+import { SepayPaymentCard } from "@/components/order/sepay-payment-card";
 import { getErrorMessage } from "@/lib/api/client";
 import { adminApi, orderApi } from "@/lib/api/services";
 import { ORDER_STATUS_LABELS, PAYMENT_METHOD_LABELS, PAYMENT_STATUS_LABELS } from "@/lib/constants";
@@ -258,6 +259,20 @@ export function OrderDetail({ orderId, admin = false }: { orderId: string; admin
         }
       />
 
+      {order.paymentMethod === "SEPAY" && auth.accessToken && (
+        <SepayPaymentCard
+          order={order}
+          accessToken={auth.accessToken}
+          admin={admin}
+          onOrderUpdated={(updated) => {
+            setOrder(updated);
+            if (updated.paymentStatus === "paid") {
+              setNotice("Thanh toán SePay VietQR đã được xác nhận tự động.");
+            }
+          }}
+        />
+      )}
+
       <div className="grid gap-6 grid-cols-[minmax(0,1fr)] md:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         {/* Left Side: Order Items & Price Breakdown */}
         <Card className="p-6 space-y-4">
@@ -381,6 +396,18 @@ export function OrderDetail({ orderId, admin = false }: { orderId: string; admin
                   {PAYMENT_STATUS_LABELS[order.paymentStatus] ?? order.paymentStatus}
                 </span>
               </div>
+              {order.paymentReference && (
+                <div className="flex flex-wrap justify-between gap-2">
+                  <span>Mã giao dịch:</span>
+                  <span className="font-mono font-semibold text-ink">{order.paymentReference}</span>
+                </div>
+              )}
+              {order.paidAt && (
+                <div className="flex flex-wrap justify-between gap-2">
+                  <span>Thời gian thanh toán:</span>
+                  <span className="font-semibold text-ink">{formatDate(order.paidAt)}</span>
+                </div>
+              )}
             </div>
             {canPay && <Button type="button" loading={isPaying} onClick={() => void handlePay()}>Thanh toán giả lập</Button>}
           </Card>

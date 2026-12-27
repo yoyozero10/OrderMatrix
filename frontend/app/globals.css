@@ -232,7 +232,7 @@ button { touch-action: manipulation; }
 
 .product-tile { display: flex; flex-direction: column; min-width: 0; height: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: 1rem; overflow: hidden; transition: border-color .18s var(--ease); }
 .product-tile:hover { border-color: #9eafa1; }
-.tile-photo { display: grid; place-items: center; aspect-ratio: 4 / 3; overflow: hidden; background: var(--wash); color: var(--muted); }
+.tile-photo { display: grid; place-items: center; aspect-ratio: 1 / 1; overflow: hidden; background: var(--wash); color: var(--muted); }
 .tile-photo:focus-visible { outline-offset: -4px; }
 .tile-photo img { width: 100%; height: 100%; object-fit: cover; transition: transform .42s var(--ease); }
 @media (hover: hover) { .product-tile:hover .tile-photo img { transform: scale(1.045); } }

@@ -18,6 +18,7 @@ import { ReviewsModule } from './reviews/reviews.module';
 import { WishlistModule } from './wishlist/wishlist.module';
 import { UploadsModule } from './uploads/uploads.module';
 import { InventoryModule } from './inventory/inventory.module';
+import { PaymentsModule } from './payments/payments.module';
 import { CacheModule } from './common/cache/cache.module';
 import { LoggerModule } from './common/logger';
 import { HttpExceptionFilter } from './common/filters';
@@ -73,6 +74,7 @@ import { LoggingInterceptor } from './common/interceptors';
     WishlistModule,
     UploadsModule,
     InventoryModule,
+    PaymentsModule,
   ],
   controllers: [AppController, HealthController],
   providers: [

@@ -23,12 +23,23 @@ export class CartService {
     private dataSource: DataSource,
   ) {}
 
-  /**
-   * API 13/37: GET /cart [MVP]
-   * Lấy giỏ hàng của user, tạo mới nếu chưa có
-   */
-  async getCart(userId: string): Promise<any> {
-    let cart = await this.cartRepository.findOne({
+  private isDuplicateEntryError(error: unknown): boolean {
+    if (!error || typeof error !== 'object') return false;
+    const err = error as {
+      code?: string;
+      errno?: number;
+      driverError?: { code?: string; errno?: number };
+    };
+    return (
+      err.code === 'ER_DUP_ENTRY' ||
+      err.errno === 1062 ||
+      err.driverError?.code === 'ER_DUP_ENTRY' ||
+      err.driverError?.errno === 1062
+    );
+  }
+
+  private async findCartWithRelations(userId: string): Promise<Cart | null> {
+    return this.cartRepository.findOne({
       where: { user: { id: userId } },
       relations: [
         'items',
@@ -40,13 +51,31 @@ export class CartService {
         'items.variant.optionValues.optionValue.optionType',
       ],
     });
+  }
+
+  /**
+   * API 13/37: GET /cart [MVP]
+   * Lấy giỏ hàng của user, tạo mới nếu chưa có
+   */
+  async getCart(userId: string): Promise<any> {
+    let cart = await this.findCartWithRelations(userId);
 
     if (!cart) {
-      cart = this.cartRepository.create({
-        user: { id: userId } as User,
-        items: [],
-      });
-      cart = await this.cartRepository.save(cart);
+      try {
+        cart = this.cartRepository.create({
+          user: { id: userId } as User,
+          items: [],
+        });
+        cart = await this.cartRepository.save(cart);
+      } catch (error) {
+        if (!this.isDuplicateEntryError(error)) {
+          throw error;
+        }
+        cart = await this.findCartWithRelations(userId);
+        if (!cart) {
+          throw error;
+        }
+      }
     }
 
     return this.formatCartResponse(cart);
@@ -98,11 +127,24 @@ export class CartService {
       });
 
       if (!cart) {
-        cart = manager.create(Cart, {
-          user: { id: userId } as User,
-          items: [],
-        });
-        cart = await manager.save(cart);
+        try {
+          cart = manager.create(Cart, {
+            user: { id: userId } as User,
+            items: [],
+          });
+          cart = await manager.save(cart);
+        } catch (error) {
+          if (!this.isDuplicateEntryError(error)) {
+            throw error;
+          }
+          cart = await manager.findOne(Cart, {
+            where: { user: { id: userId } },
+            lock: { mode: 'pessimistic_write' },
+          });
+          if (!cart) {
+            throw error;
+          }
+        }
       }
 
       // 4. Check if this variant already exists in cart

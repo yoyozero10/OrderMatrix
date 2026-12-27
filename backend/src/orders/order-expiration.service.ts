@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, LessThan, Repository } from 'typeorm';
+import { DataSource, In, LessThan, Repository } from 'typeorm';
 import { Order, OrderStatusHistory } from './entities';
 import { ProductVariant } from '../products/entities/product-variant.entity';
 import { Coupon, CouponUsage } from '../coupons/entities';
@@ -76,7 +76,7 @@ export class OrderExpirationService implements OnModuleInit, OnModuleDestroy {
 
     const candidates = await this.orderRepository.find({
       where: {
-        paymentMethod: 'MOCK',
+        paymentMethod: In(['MOCK', 'SEPAY']),
         paymentStatus: 'pending',
         orderStatus: 'pending',
         createdAt: LessThan(cutoff),

@@ -3,12 +3,8 @@
 import { useState } from "react";
 import { Icon } from "@/components/ui/icon";
 
-export function catalogImage(name: string, source?: string | null): string {
-  if (!source) return "";
-  // These two photographs were assigned to the charger and cable in older demo seeds.
-  const seedAccessory = name === "Củ sạc nhanh Apple USB-C" || name === "Cáp sạc MagSafe 3 Apple (2m)";
-  const mismatchedDemoPhoto = /^https:\/\/images\.unsplash\.com\/photo-(1609081219090-a6d81d3085bf|1609091839311-d5365f9ff1c5)(\?|$)/;
-  return seedAccessory && mismatchedDemoPhoto.test(source) ? "" : source;
+export function catalogImage(_name: string, source?: string | null): string {
+  return source || "";
 }
 
 export function CatalogPhoto({

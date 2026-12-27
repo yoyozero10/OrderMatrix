@@ -95,7 +95,7 @@ export default function AdminCouponsPage() {
         minOrderValue: Number(form.minOrderValue),
         usageLimit: form.usageLimit ? Number(form.usageLimit) : undefined,
         startDate: new Date(`${form.startDate}T00:00:00`).toISOString(),
-        endDate: new Date(`${form.endDate}T23:59:59.999`).toISOString()
+        endDate: new Date(`${form.endDate}T23:59:59`).toISOString()
       });
       setCoupons((previous) => [saved, ...previous]);
       setForm(emptyForm);

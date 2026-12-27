@@ -220,4 +220,18 @@ export class CouponsService {
     coupon.isActive = !coupon.isActive;
     return await this.couponRepository.save(coupon);
   }
+
+  async deleteCoupon(id: string): Promise<{ message: string }> {
+    const coupon = await this.couponRepository.findOne({ where: { id } });
+    if (!coupon) {
+      throw new NotFoundException({
+        statusCode: 404,
+        errorCode: 'COUPON_NOT_FOUND',
+        message: 'Không tìm thấy mã giảm giá',
+      });
+    }
+
+    await this.couponRepository.remove(coupon);
+    return { message: `Đã xóa mã giảm giá "${coupon.code}"` };
+  }
 }

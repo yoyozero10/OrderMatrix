@@ -29,6 +29,7 @@ export const STATUS_COLORS: Record<OrderStatus, string> = {
 
 export const PAYMENT_METHOD_LABELS = {
   COD: "Thanh toán khi nhận hàng",
+  SEPAY: "Chuyển khoản VietQR (SePay)",
   MOCK: "Thanh toán trực tuyến giả lập"
 } as const;
 

@@ -797,6 +797,15 @@ export class OrdersService {
         });
       }
 
+      if (order.paymentMethod === 'SEPAY') {
+        throw new BadRequestException({
+          statusCode: 400,
+          errorCode: 'SEPAY_WEBHOOK_REQUIRED',
+          message:
+            'Đơn hàng thanh toán qua SePay VietQR sẽ tự động xác nhận khi hệ thống nhận chuyển khoản',
+        });
+      }
+
       if (order.paymentStatus === 'paid') {
         throw new BadRequestException({
           statusCode: 400,
@@ -1056,6 +1065,8 @@ export class OrdersService {
       shippingAddress: order.shippingAddress,
       paymentMethod: order.paymentMethod,
       paymentStatus: order.paymentStatus,
+      paymentReference: order.paymentReference ?? null,
+      paidAt: order.paidAt ?? null,
       orderStatus: order.orderStatus,
       items:
         order.items?.map((item) => ({

@@ -3,6 +3,7 @@ import {
   Get,
   Post,
   Patch,
+  Delete,
   Body,
   Param,
   Query,
@@ -53,5 +54,14 @@ export class AdminCouponsController {
   @ApiResponse({ status: 403, description: 'Không có quyền admin' })
   async toggleCoupon(@Param('id') id: string) {
     return this.couponsService.toggleCoupon(id);
+  }
+
+  @Delete(':id')
+  @ApiOperation({ summary: 'Xóa mã giảm giá (admin)' })
+  @ApiResponse({ status: 200, description: 'Xóa mã giảm giá thành công' })
+  @ApiResponse({ status: 404, description: 'Không tìm thấy mã giảm giá' })
+  @ApiResponse({ status: 403, description: 'Không có quyền admin' })
+  async deleteCoupon(@Param('id') id: string) {
+    return this.couponsService.deleteCoupon(id);
   }
 }

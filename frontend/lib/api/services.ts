@@ -31,6 +31,8 @@ import type {
   RegisterRequest,
   RegisterResponse,
   ReviewEligibility,
+  SepayPaymentInfo,
+  SepaySimulateResponse,
   StoredFileResponse,
   UpdateVariantRequest,
   User,
@@ -564,6 +566,20 @@ export const adminInventoryApi = {
       method: "POST",
       token,
       body
+    });
+  }
+};
+
+export const paymentApi = {
+  getSepayInfo(token: string, orderId: string) {
+    return apiRequest<SepayPaymentInfo>(`/payments/sepay/orders/${orderId}`, {
+      token
+    });
+  },
+  simulateSepayWebhook(token: string, orderId: string) {
+    return apiRequest<SepaySimulateResponse>(`/payments/sepay/simulate/${orderId}`, {
+      method: "POST",
+      token
     });
   }
 };

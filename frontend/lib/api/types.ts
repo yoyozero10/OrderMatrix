@@ -1,7 +1,7 @@
 export type UserRole = "customer" | "admin";
 export type UserStatus = "active" | "inactive";
 
-export type PaymentMethod = "COD" | "MOCK";
+export type PaymentMethod = "COD" | "MOCK" | "SEPAY";
 export type PaymentStatus = "pending" | "paid" | "refunded" | "failed";
 export type ShippingMethod = "standard" | "express";
 export type OrderStatus =
@@ -312,6 +312,8 @@ export interface Order {
   shippingAddress: ShippingAddress;
   paymentMethod: PaymentMethod;
   paymentStatus: PaymentStatus;
+  paymentReference?: string | null;
+  paidAt?: string | null;
   orderStatus: OrderStatus;
   items: OrderItem[];
   statusHistory?: OrderStatusHistory[];
@@ -341,6 +343,8 @@ export interface OrderSummary {
   refundedAt?: string | null;
   paymentMethod: PaymentMethod;
   paymentStatus: PaymentStatus;
+  paymentReference?: string | null;
+  paidAt?: string | null;
   orderStatus: OrderStatus;
   createdAt: string;
   updatedAt: string;
@@ -352,6 +356,36 @@ export interface AdminOrderSummary extends OrderSummary {
     fullName: string;
     email: string;
   } | null;
+}
+
+export interface SepayPaymentInfo {
+  orderId: string;
+  orderCode: string;
+  amount: number;
+  currency: "VND";
+  paymentStatus: PaymentStatus;
+  orderStatus: OrderStatus;
+  paymentReference?: string | null;
+  paidAt?: string | null;
+  bankCode: string;
+  accountNumber: string;
+  accountName: string;
+  transferContent: string;
+  qrUrl: string;
+  expiresAt: string;
+  timeoutMinutes: number;
+  isConfigured: boolean;
+  canSimulateWebhook: boolean;
+}
+
+export interface SepaySimulateResponse {
+  success: boolean;
+  status: string;
+  orderCode?: string | null;
+  referenceCode?: string;
+  simulated?: boolean;
+  duplicated?: boolean;
+  message?: string;
 }
 
 export interface AdminUserSummary {

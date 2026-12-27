@@ -5,6 +5,7 @@ import "@/app/globals.css";
 import { AppProviders } from "@/providers/app-providers";
 import { MainHeader } from "@/components/layout/main-header";
 import { Brand } from "@/components/layout/brand";
+import { SiteBackground } from "@/components/layout/site-background";
 
 export const metadata: Metadata = {
   title: {
@@ -44,6 +45,7 @@ export default function RootLayout({
     <html lang="vi">
       <body>
         <AppProviders>
+          <SiteBackground />
           <a href="#main-content" className="skip-link">Chuyển đến nội dung</a>
           <div className="site-shell">
             <MainHeader />

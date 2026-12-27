@@ -323,9 +323,19 @@ button { touch-action: manipulation; }
 .filter-option { min-height: 35px; padding: .35rem .75rem; border: 1px solid var(--line); border-radius: .45rem; font-size: .8rem; }
 .filter-option:hover, .filter-option[aria-pressed="true"] { background: var(--wash); border-color: var(--accent); color: var(--forest); }
 
+.studio-backdrop,
+.tile-photo {
+  background: radial-gradient(circle at 50% 42%, #ffffff 0%, #eef2ec 62%, #dfe7dd 100%);
+}
+html.dark .studio-backdrop,
+html.dark .tile-photo {
+  background: radial-gradient(circle at 50% 42%, #283f35 0%, #15231d 58%, #0d1612 100%);
+  box-shadow: inset 0 1px 0 rgba(218, 243, 156, 0.08);
+}
+
 .product-tile { display: flex; flex-direction: column; min-width: 0; height: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: 1rem; overflow: hidden; transition: border-color .18s var(--ease); }
 .product-tile:hover { border-color: #9eafa1; }
-.tile-photo { display: grid; place-items: center; aspect-ratio: 1 / 1; overflow: hidden; background: var(--wash); color: var(--muted); }
+.tile-photo { display: grid; place-items: center; aspect-ratio: 1 / 1; overflow: hidden; color: var(--muted); }
 .tile-photo:focus-visible { outline-offset: -4px; }
 .tile-photo img { width: 100%; height: 100%; object-fit: cover; transition: transform .42s var(--ease); }
 @media (hover: hover) { .product-tile:hover .tile-photo img { transform: scale(1.045); } }

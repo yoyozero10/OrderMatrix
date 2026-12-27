@@ -315,8 +315,8 @@ export default function CartPage() {
                     onChange={() => toggleSelectItem(item.id)}
                     className="h-4 w-4 shrink-0 rounded accent-moss cursor-pointer"
                   />
-                  <div className="grid h-20 w-20 shrink-0 place-items-center overflow-hidden rounded-xl border border-mist bg-panel p-2">
-                    <CatalogPhoto source={catalogImage(productName, imgUrl)} thumbnail sizes="80px" className="h-full w-full object-contain" />
+                  <div className="grid h-20 w-20 shrink-0 place-items-center overflow-hidden rounded-xl border border-mist bg-panel">
+                    <CatalogPhoto source={catalogImage(productName, imgUrl)} thumbnail sizes="80px" className="h-full w-full object-cover" />
                   </div>
 
                   <div className="flex-1 min-w-0 space-y-1 text-center sm:text-left">

@@ -534,10 +534,10 @@ export function ProductDetailClient({
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-9">
           {/* Gallery View */}
           <div className="product-gallery flex min-w-0 flex-col space-y-3">
-            <div className="relative grid aspect-[4/3] place-items-center overflow-hidden rounded-2xl border border-mist bg-wash p-4 sm:p-7">
+            <div className="relative grid aspect-square place-items-center overflow-hidden rounded-2xl border border-mist bg-wash">
               <CatalogPhoto source={currentDisplayImage} alt={product.name} priority
                 sizes="(min-width: 1344px) 600px, (min-width: 1024px) 50vw, 100vw"
-                className="h-full max-h-full w-full min-h-0 object-contain" />
+                className="h-full w-full object-cover" />
             </div>
 
             {galleryImages.length > 1 && (
@@ -550,7 +550,7 @@ export function ProductDetailClient({
                       type="button"
                       onClick={() => setActiveImage(imgUrl)}
                       className={cn(
-                        "relative h-16 w-16 sm:h-20 sm:w-20 shrink-0 overflow-hidden rounded-[14px] bg-panel p-1.5 transition-all duration-200 active:scale-95",
+                        "relative h-16 w-16 sm:h-20 sm:w-20 shrink-0 overflow-hidden rounded-[14px] bg-panel transition-all duration-200 active:scale-95",
                         isCurrent
                           ? "border-transparent ring-2 ring-moss ring-offset-2 shadow-sm opacity-100"
                           : "border border-mist opacity-70 hover:opacity-100 hover:border-black/20"
@@ -558,7 +558,7 @@ export function ProductDetailClient({
                       aria-label={`Xem hình ảnh ${index + 1}`}
                       aria-pressed={isCurrent}
                     >
-                      <CatalogPhoto source={imgUrl} sizes="80px" thumbnail className="h-full w-full object-contain" />
+                      <CatalogPhoto source={imgUrl} sizes="80px" thumbnail className="h-full w-full object-cover" />
                     </button>
                   );
                 })}

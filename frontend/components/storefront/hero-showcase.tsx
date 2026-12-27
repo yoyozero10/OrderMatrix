@@ -98,7 +98,7 @@ const HERO_SLIDES: HeroSlide[] = [
   },
   {
     id: "watch-ultra-2",
-    matchKeyword: "watch ultra 2",
+    matchKeyword: "apple watch ultra 2",
     shortLabel: "Watch Ultra 2",
     icon: "watch",
     eyebrow: "EXTREME · TITAN 49MM",
@@ -196,10 +196,10 @@ export function HeroShowcase({ products }: HeroShowcaseProps) {
   const [tilt, setTilt] = useState({ x: 0, y: 0, spotX: 55, spotY: 45 });
   const stageRef = useRef<HTMLElement | null>(null);
 
-  // Ensure all 4 flagship slides resolve their live DB product ID & minPrice (Redis-cached)
+  // Ensure all 4 flagship slides resolve their live DB product ID & price (Redis-cached)
   useEffect(() => {
     const allMatched = HERO_SLIDES.every((slide) =>
-      catalogProducts.some((p) => p.name.toLowerCase().includes(slide.matchKeyword))
+      catalogProducts.some((p) => p.name.toLowerCase().trim().startsWith(slide.matchKeyword))
     );
     if (allMatched) return;
     let active = true;
@@ -217,10 +217,12 @@ export function HeroShowcase({ products }: HeroShowcaseProps) {
   const activeSlide = HERO_SLIDES[activeIndex];
   const activeFinish = activeSlide.finishes[finishIndex] ?? activeSlide.finishes[0];
 
-  // Match real catalog product to link directly & show live price
+  // Match exact flagship product (startsWith prevents matching "Ốp lưng ... iPhone 16 Pro Max")
   const matchedProduct = useMemo(() => {
     const key = activeSlide.matchKeyword.toLowerCase();
-    return catalogProducts.find((p) => p.name.toLowerCase().includes(key)) ?? null;
+    return (
+      catalogProducts.find((p) => p.name.toLowerCase().trim().startsWith(key)) ?? null
+    );
   }, [catalogProducts, activeSlide.matchKeyword]);
 
   const livePrice = matchedProduct
@@ -367,15 +369,25 @@ export function HeroShowcase({ products }: HeroShowcaseProps) {
               transform: `perspective(1000px) rotateX(${tilt.x.toFixed(2)}deg) rotateY(${tilt.y.toFixed(2)}deg)`
             }}
           >
-            <div key={activeFinish.image} className="hero-product-frame">
-              <Image
-                src={activeFinish.image}
-                alt={`${activeSlide.shortLabel} - ${activeFinish.name}`}
-                fill
-                priority
-                sizes="(min-width: 1024px) 460px, (min-width: 768px) 44vw, 82vw"
-                className="hero-product-img"
-              />
+            <div key={activeSlide.id} className="hero-product-frame">
+              {activeSlide.finishes.map((finish, idx) => {
+                const isVisible = idx === finishIndex;
+                return (
+                  <Image
+                    key={finish.image}
+                    src={finish.image}
+                    alt={`${activeSlide.shortLabel} - ${finish.name}`}
+                    fill
+                    priority={idx === 0}
+                    sizes="(min-width: 1024px) 460px, (min-width: 768px) 44vw, 82vw"
+                    className={`hero-product-img transition-all duration-500 ease-out ${
+                      isVisible
+                        ? "opacity-100 scale-100 blur-0"
+                        : "opacity-0 scale-95 blur-[6px] pointer-events-none"
+                    }`}
+                  />
+                );
+              })}
             </div>
           </div>
           <div className="hero-pedestal-shadow" aria-hidden="true" />

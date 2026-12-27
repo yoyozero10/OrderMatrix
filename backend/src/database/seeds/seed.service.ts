@@ -877,7 +877,11 @@ export class SeedService {
       }),
     );
     await attachImages(awu2, [
+      '/images/products/apple-watch-ultra-2-natural-alpine.webp',
+      '/images/products/apple-watch-ultra-2-natural-trail.webp',
       '/images/products/apple-watch-ultra-2-natural-titanium.webp',
+      '/images/products/apple-watch-ultra-2-black-alpine.webp',
+      '/images/products/apple-watch-ultra-2-black-trail.webp',
       '/images/products/apple-watch-ultra-2-black-titanium.webp',
     ]);
 
@@ -885,14 +889,22 @@ export class SeedService {
       {
         val: 'Natural Titanium',
         code: '#9E978E',
-        img: '/images/products/apple-watch-ultra-2-natural-titanium.webp',
+        imgs: [
+          '/images/products/apple-watch-ultra-2-natural-alpine.webp',
+          '/images/products/apple-watch-ultra-2-natural-trail.webp',
+          '/images/products/apple-watch-ultra-2-natural-titanium.webp',
+        ],
         tag: 'NAT',
         stocks: [18, 12, 9],
       },
       {
         val: 'Black Titanium',
         code: '#1D1D1F',
-        img: '/images/products/apple-watch-ultra-2-black-titanium.webp',
+        imgs: [
+          '/images/products/apple-watch-ultra-2-black-alpine.webp',
+          '/images/products/apple-watch-ultra-2-black-trail.webp',
+          '/images/products/apple-watch-ultra-2-black-titanium.webp',
+        ],
         tag: 'BLK',
         stocks: [14, 0, 11], // Black Titanium + Trail Loop tạm hết
       },
@@ -913,7 +925,7 @@ export class SeedService {
           21990000,
           c.stocks[sIdx],
           [colorOv, strapOv],
-          c.img,
+          c.imgs[sIdx],
         );
       }
     }
@@ -1097,7 +1109,11 @@ export class SeedService {
         category: categories['Phụ kiện'],
       }),
     );
-    await attachImages(charger, ['/images/products/apple-usbc-charger.webp']);
+    await attachImages(charger, [
+      '/images/products/apple-usbc-charger-20w.webp',
+      '/images/products/apple-usbc-charger.webp',
+      '/images/products/apple-usbc-charger-70w.webp',
+    ]);
 
     const chargerPowers = [
       {
@@ -1105,18 +1121,21 @@ export class SeedService {
         price: 590000,
         stock: 120,
         tag: '20W',
+        img: '/images/products/apple-usbc-charger-20w.webp',
       },
       {
         val: '35W (2 cổng)',
         price: 1490000,
         stock: 55,
         tag: '35W',
+        img: '/images/products/apple-usbc-charger.webp',
       },
       {
         val: '70W',
         price: 1690000,
         stock: 34,
         tag: '70W',
+        img: '/images/products/apple-usbc-charger-70w.webp',
       },
     ];
 
@@ -1128,7 +1147,7 @@ export class SeedService {
         p.price,
         p.stock,
         [powerOv],
-        '/images/products/apple-usbc-charger.webp',
+        p.img,
       );
     }
     products.push(charger);

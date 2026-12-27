@@ -41,6 +41,7 @@ describe('PaymentsService (SePay)', () => {
     SEPAY_ACCOUNT_NAME: 'ORDERMATRIX STORE',
     SEPAY_API_KEY: 'super_secret_sepay_key',
     SEPAY_QR_TEMPLATE: 'compact',
+    SEPAY_ALLOW_SIMULATE: 'false',
     NODE_ENV: 'development',
     ORDER_PAYMENT_TIMEOUT_MINUTES: '30',
   };
@@ -67,6 +68,7 @@ describe('PaymentsService (SePay)', () => {
     service = module.get<PaymentsService>(PaymentsService);
     jest.clearAllMocks();
     envMap.NODE_ENV = 'development';
+    envMap.SEPAY_ALLOW_SIMULATE = 'false';
   });
 
   it('extracts order codes with or without hyphens from SePay payload', () => {
@@ -105,7 +107,7 @@ describe('PaymentsService (SePay)', () => {
     expect(info.qrUrl).toContain('amount=22770000');
     expect(info.qrUrl).toContain('des=ORD20261227ABC123');
     expect(info.isConfigured).toBe(true);
-    expect(info.canSimulateWebhook).toBe(true);
+    expect(info.canSimulateWebhook).toBe(false);
   });
 
   it('rejects getSepayPaymentInfo for non-SEPAY orders', async () => {
@@ -246,8 +248,13 @@ describe('PaymentsService (SePay)', () => {
     expect(order.orderStatus).toBe('pending');
   });
 
-  it('blocks simulateSepayWebhook in production environment', async () => {
+  it('blocks simulateSepayWebhook by default and in production environment', async () => {
+    await expect(
+      service.simulateSepayWebhook('user-1', 'customer', 'ord-1'),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+
     envMap.NODE_ENV = 'production';
+    envMap.SEPAY_ALLOW_SIMULATE = 'true';
 
     await expect(
       service.simulateSepayWebhook('user-1', 'customer', 'ord-1'),

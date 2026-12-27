@@ -65,6 +65,9 @@ export class PaymentsService {
       this.configService?.get<string>('NODE_ENV') ||
       process.env.NODE_ENV ||
       'development';
+    const allowSimulate =
+      nodeEnv !== 'production' &&
+      this.configService?.get<string>('SEPAY_ALLOW_SIMULATE') === 'true';
     const timeoutMinutes = Math.max(
       1,
       Number(
@@ -82,6 +85,7 @@ export class PaymentsService {
       timeoutMinutes,
       isConfigured,
       isProduction: nodeEnv === 'production',
+      allowSimulate,
     };
   }
 
@@ -239,7 +243,7 @@ export class PaymentsService {
       expiresAt,
       timeoutMinutes: cfg.timeoutMinutes,
       isConfigured: cfg.isConfigured,
-      canSimulateWebhook: !cfg.isProduction,
+      canSimulateWebhook: cfg.allowSimulate,
     };
   }
 
@@ -514,11 +518,11 @@ export class PaymentsService {
     orderId: string,
   ) {
     const cfg = this.getSepayConfig();
-    if (cfg.isProduction) {
+    if (!cfg.allowSimulate) {
       throw new ForbiddenException({
         statusCode: 403,
         errorCode: 'SEPAY_SIMULATION_DISABLED',
-        message: 'Tính năng giả lập webhook SePay bị vô hiệu hóa ở production',
+        message: 'Tính năng giả lập webhook SePay đã bị tắt',
       });
     }
 

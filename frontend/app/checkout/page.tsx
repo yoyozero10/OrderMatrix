@@ -22,8 +22,7 @@ import { BUY_NOW_KEY, CART_SELECTION_KEY, readBuyNow, type BuyNowSnapshot } from
 
 const PAYMENT_METHOD_OPTIONS: { value: PaymentMethod; label: string }[] = [
   { value: "COD", label: "Thanh toán khi nhận hàng (COD)" },
-  { value: "SEPAY", label: "Chuyển khoản VietQR tự động (SePay)" },
-  { value: "MOCK", label: "Thanh toán trực tuyến giả lập (MOCK)" }
+  { value: "SEPAY", label: "Chuyển khoản VietQR tự động (SePay)" }
 ];
 
 function generateIdempotencyKey(): string {

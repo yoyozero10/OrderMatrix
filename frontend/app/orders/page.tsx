@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -99,20 +100,62 @@ export default function OrdersPage() {
         <ul className="space-y-3">
           {orders.map((order) => (
             <li key={order.id}>
-              <Card className="flex min-w-0 flex-wrap items-center justify-between gap-3 p-4">
-                <div className="min-w-0">
-                  <p className="break-words font-semibold">#{order.orderCode}</p>
-                  <p className="text-sm text-slate">{formatDate(order.createdAt)} · {formatCurrency(order.totalAmount)}</p>
+              <Card className="space-y-3 p-4">
+                <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="break-words font-semibold">#{order.orderCode}</p>
+                    <p className="text-sm text-slate">{formatDate(order.createdAt)} · {formatCurrency(order.totalAmount)}</p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <StatusPill status={order.orderStatus} />
+                    {order.orderStatus === "completed" && (
+                      <ButtonLink
+                        href={`/orders/${order.id}?review=1`}
+                        size="sm"
+                        variant="primary"
+                        aria-label={`Đánh giá nhanh đơn ${order.orderCode}`}
+                      >
+                        ★ Đánh giá nhanh
+                      </ButtonLink>
+                    )}
+                    <ButtonLink href={`/orders/${order.id}`} size="sm" variant="secondary"
+                      aria-label={`Xem chi tiết đơn ${order.orderCode}`}>Chi tiết</ButtonLink>
+                    {order.orderStatus === "pending" && (
+                      <Button size="sm" variant="ghost" loading={busyId === order.id} disabled={Boolean(busyId)}
+                        className="text-rose-800" onClick={() => void cancel(order)}>Hủy đơn</Button>
+                    )}
+                  </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <StatusPill status={order.orderStatus} />
-                  <ButtonLink href={`/orders/${order.id}`} size="sm" variant="secondary"
-                    aria-label={`Xem chi tiết đơn ${order.orderCode}`}>Chi tiết</ButtonLink>
-                  {order.orderStatus === "pending" && (
-                    <Button size="sm" variant="ghost" loading={busyId === order.id} disabled={Boolean(busyId)}
-                      className="text-rose-800" onClick={() => void cancel(order)}>Hủy đơn</Button>
-                  )}
-                </div>
+
+                {!!order.items?.length && (
+                  <div className="flex flex-wrap items-center gap-1.5 border-t border-mist pt-2.5 text-xs">
+                    <span className="text-slate mr-1">Sản phẩm:</span>
+                    {order.items.map((item) => {
+                      const variantText = item.variantSnapshot
+                        ? Object.values(item.variantSnapshot).join(" / ")
+                        : "";
+                      const label = `${item.productNameSnapshot}${variantText ? ` (${variantText})` : ""} ×${item.quantity}`;
+                      return item.productId ? (
+                        <Link
+                          key={item.id}
+                          href={`/products/${item.productId}`}
+                          className="inline-flex items-center gap-1 rounded-full border border-mist bg-panel px-2.5 py-1 font-medium text-ink transition hover:border-moss hover:text-moss"
+                          title="Xem lại trang sản phẩm"
+                        >
+                          <span className="max-w-[240px] truncate">{label}</span>
+                          <span aria-hidden="true">↗</span>
+                        </Link>
+                      ) : (
+                        <span
+                          key={item.id}
+                          className="inline-flex items-center rounded-full border border-mist bg-panel px-2.5 py-1 text-slate"
+                        >
+                          {label}
+                        </span>
+                      );
+                    })}
+                  </div>
+                )}
               </Card>
             </li>
           ))}

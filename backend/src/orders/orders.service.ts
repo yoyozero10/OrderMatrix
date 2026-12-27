@@ -545,6 +545,9 @@ export class OrdersService {
 
     const qb = this.orderRepository
       .createQueryBuilder('order')
+      .leftJoinAndSelect('order.items', 'item')
+      .leftJoinAndSelect('item.variant', 'variant')
+      .leftJoinAndSelect('variant.product', 'product')
       .where('order.userId = :userId', { userId })
       .orderBy('order.createdAt', 'DESC');
 
@@ -578,6 +581,14 @@ export class OrdersService {
         paymentMethod: order.paymentMethod,
         paymentStatus: order.paymentStatus,
         orderStatus: order.orderStatus,
+        items: (order.items ?? []).map((item) => ({
+          id: item.id,
+          productId: item.variant?.product?.id ?? null,
+          productNameSnapshot: item.productNameSnapshot,
+          skuSnapshot: item.skuSnapshot ?? null,
+          variantSnapshot: item.variantSnapshot ?? null,
+          quantity: item.quantity,
+        })),
         createdAt: order.createdAt,
         updatedAt: order.updatedAt,
       })),
@@ -1071,6 +1082,7 @@ export class OrdersService {
       items:
         order.items?.map((item) => ({
           id: item.id,
+          productId: item.variant?.product?.id ?? null,
           productNameSnapshot: item.productNameSnapshot,
           skuSnapshot: item.skuSnapshot ?? null,
           variantSnapshot: item.variantSnapshot ?? null,

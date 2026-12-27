@@ -264,6 +264,7 @@ export interface ShippingAddress {
 
 export interface OrderItem {
   id: string;
+  productId?: string | null;
   productNameSnapshot: string;
   skuSnapshot?: string | null;
   variantSnapshot?: Record<string, string> | null;
@@ -327,6 +328,15 @@ export interface Order {
   updatedAt: string;
 }
 
+export interface OrderSummaryItem {
+  id: string;
+  productId?: string | null;
+  productNameSnapshot: string;
+  skuSnapshot?: string | null;
+  variantSnapshot?: Record<string, string> | null;
+  quantity: number;
+}
+
 export interface OrderSummary {
   id: string;
   orderCode: string;
@@ -338,6 +348,7 @@ export interface OrderSummary {
   shippingFee?: number;
   shippingCarrier?: string | null;
   trackingCode?: string | null;
+  items?: OrderSummaryItem[];
   returnReason?: string | null;
   returnRequestedAt?: string | null;
   refundedAt?: string | null;

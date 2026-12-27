@@ -1,8 +1,8 @@
 "use client";
 
-import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { ProductCard } from "@/components/product/product-card";
+import { HeroShowcase } from "@/components/storefront/hero-showcase";
 import { Button } from "@/components/ui/button";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
@@ -160,23 +160,7 @@ export function HomeStorefrontClient({
 
   return (
     <>
-      <section className="storefront-cover" aria-labelledby="storefront-title">
-        <div className="cover-copy">
-          <h1 id="storefront-title" className="cover-title">
-            Thiết bị Apple, <span>theo cách bạn chọn.</span>
-          </h1>
-          <p>Khám phá iPhone, MacBook, iPad và phụ kiện. Chọn màu sắc và cấu hình phù hợp với bạn.</p>
-          <div className="cover-actions">
-            <a className="cover-cta" href="#catalog">
-              Khám phá sản phẩm <Icon name="arrow" width="18" height="18" />
-            </a>
-          </div>
-        </div>
-        <div className="cover-art">
-          <Image src="/images/storefront-cover.jpg" alt="" fill priority
-            sizes="(min-width: 768px) 55vw, 100vw" />
-        </div>
-      </section>
+      <HeroShowcase products={initialProducts ?? products} />
 
       <section id="catalog" className="catalog" tabIndex={-1} aria-labelledby="catalog-title">
         <h2 id="catalog-title" className="catalog-title">Danh mục sản phẩm</h2>

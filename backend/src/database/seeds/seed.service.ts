@@ -179,22 +179,22 @@ export class SeedService {
       {
         name: 'Điện thoại',
         description: 'iPhone chính hãng Apple với chip A-series và khung vỏ cao cấp',
-        image: '/images/products/iphone-16-pro-max.jpg',
+        image: '/images/products/iphone-16-pro-max-desert-titanium.jpg',
       },
       {
         name: 'Laptop',
         description: 'MacBook Pro, MacBook Air hiệu năng vượt trội với chip Apple Silicon',
-        image: '/images/products/macbook-pro-16-m3-max.jpg',
+        image: '/images/products/macbook-pro-16-space-black.jpg',
       },
       {
         name: 'Máy tính bảng',
         description: 'iPad Pro, iPad Air màn hình Liquid Retina & Tandem OLED cho sáng tạo',
-        image: '/images/products/ipad-pro-m4-13.jpg',
+        image: '/images/products/ipad-pro-m4-13-space-black.jpg',
       },
       {
         name: 'Đồng hồ thông minh',
         description: 'Apple Watch Ultra 2, Series 9 theo dõi sức khỏe và thể thao chuyên sâu',
-        image: '/images/products/apple-watch-ultra-2.jpg',
+        image: '/images/products/apple-watch-ultra-2-natural-titanium.jpg',
       },
       {
         name: 'Âm thanh',
@@ -204,7 +204,7 @@ export class SeedService {
       {
         name: 'Phụ kiện',
         description: 'Củ sạc nhanh USB-C, cáp sạc MagSafe 3 và ốp lưng chính hãng Apple',
-        image: '/images/products/apple-magsafe-3-cable.jpg',
+        image: '/images/products/apple-magsafe-3-cable-space-black.jpg',
       },
     ];
 
@@ -385,34 +385,39 @@ export class SeedService {
         category: categories['Điện thoại'],
       }),
     );
-    await attachImages(ip16pm, ['/images/products/iphone-16-pro-max.jpg']);
+    await attachImages(ip16pm, [
+      '/images/products/iphone-16-pro-max-desert-titanium.jpg',
+      '/images/products/iphone-16-pro-max-natural-titanium.jpg',
+      '/images/products/iphone-16-pro-max-white-titanium.jpg',
+      '/images/products/iphone-16-pro-max-black-titanium.jpg',
+    ]);
 
     const ip16pmColors = [
       {
         val: 'Desert Titanium',
         code: '#C3A68F',
-        img: '/images/products/iphone-16-pro-max.jpg',
+        img: '/images/products/iphone-16-pro-max-desert-titanium.jpg',
         tag: 'DES',
         stocks: [32, 14, 0], // Bản 1TB Desert Titanium tạm hết hàng
       },
       {
         val: 'Natural Titanium',
         code: '#9E978E',
-        img: '/images/products/iphone-16-pro-max.jpg',
+        img: '/images/products/iphone-16-pro-max-natural-titanium.jpg',
         tag: 'NAT',
         stocks: [28, 16, 6],
       },
       {
         val: 'White Titanium',
         code: '#F2F1ED',
-        img: '/images/products/iphone-16-pro-max.jpg',
+        img: '/images/products/iphone-16-pro-max-white-titanium.jpg',
         tag: 'WHT',
         stocks: [22, 9, 4],
       },
       {
         val: 'Black Titanium',
         code: '#1D1D1F',
-        img: '/images/products/iphone-16-pro-max.jpg',
+        img: '/images/products/iphone-16-pro-max-black-titanium.jpg',
         tag: 'BLK',
         stocks: [38, 3, 5], // Bản 512GB Black Titanium sắp hết hàng
       },
@@ -452,41 +457,47 @@ export class SeedService {
         category: categories['Điện thoại'],
       }),
     );
-    await attachImages(ip16, ['/images/products/iphone-16.jpg']);
+    await attachImages(ip16, [
+      '/images/products/iphone-16-ultramarine.jpg',
+      '/images/products/iphone-16-teal.jpg',
+      '/images/products/iphone-16-pink.jpg',
+      '/images/products/iphone-16-white.jpg',
+      '/images/products/iphone-16-black.jpg',
+    ]);
 
     const ip16Colors = [
       {
         val: 'Ultramarine',
         code: '#5E74D8',
-        img: '/images/products/iphone-16.jpg',
+        img: '/images/products/iphone-16-ultramarine.jpg',
         tag: 'ULT',
         stocks: [25, 3, 7],
       },
       {
         val: 'Teal',
         code: '#6FA5A3',
-        img: '/images/products/iphone-16.jpg',
+        img: '/images/products/iphone-16-teal.jpg',
         tag: 'TEA',
         stocks: [18, 12, 5],
       },
       {
         val: 'Pink',
         code: '#F2A7C3',
-        img: '/images/products/iphone-16.jpg',
+        img: '/images/products/iphone-16-pink.jpg',
         tag: 'PNK',
         stocks: [21, 10, 0], // Bản 512GB Pink tạm hết hàng
       },
       {
         val: 'White',
         code: '#F5F5F7',
-        img: '/images/products/iphone-16.jpg',
+        img: '/images/products/iphone-16-white.jpg',
         tag: 'WHT',
         stocks: [30, 15, 6],
       },
       {
         val: 'Black',
         code: '#2B2B2E',
-        img: '/images/products/iphone-16.jpg',
+        img: '/images/products/iphone-16-black.jpg',
         tag: 'BLK',
         stocks: [35, 19, 8],
       },
@@ -526,34 +537,39 @@ export class SeedService {
         category: categories['Điện thoại'],
       }),
     );
-    await attachImages(ip15pm, ['/images/products/iphone-15-pro-max.jpg']);
+    await attachImages(ip15pm, [
+      '/images/products/iphone-15-pro-max-natural-titanium.jpg',
+      '/images/products/iphone-15-pro-max-blue-titanium.jpg',
+      '/images/products/iphone-15-pro-max-white-titanium.jpg',
+      '/images/products/iphone-15-pro-max-black-titanium.jpg',
+    ]);
 
     const ip15Colors = [
       {
         val: 'Natural Titanium',
         code: '#9E978E',
-        img: '/images/products/iphone-15-pro-max.jpg',
+        img: '/images/products/iphone-15-pro-max-natural-titanium.jpg',
         tag: 'NAT',
         stocks: [18, 8, 3],
       },
       {
         val: 'Blue Titanium',
         code: '#4B6CB7',
-        img: '/images/products/iphone-15-pro-max.jpg',
+        img: '/images/products/iphone-15-pro-max-blue-titanium.jpg',
         tag: 'BLU',
         stocks: [14, 6, 0], // Bản 1TB tạm hết
       },
       {
         val: 'White Titanium',
         code: '#F2F1ED',
-        img: '/images/products/iphone-15-pro-max.jpg',
+        img: '/images/products/iphone-15-pro-max-white-titanium.jpg',
         tag: 'WHT',
         stocks: [11, 4, 0], // Bản 1TB tạm hết
       },
       {
         val: 'Black Titanium',
         code: '#1D1D1F',
-        img: '/images/products/iphone-15-pro-max.jpg',
+        img: '/images/products/iphone-15-pro-max-black-titanium.jpg',
         tag: 'BLK',
         stocks: [22, 9, 2],
       },
@@ -593,19 +609,22 @@ export class SeedService {
         category: categories['Laptop'],
       }),
     );
-    await attachImages(mbp16, ['/images/products/macbook-pro-16-m3-max.jpg']);
+    await attachImages(mbp16, [
+      '/images/products/macbook-pro-16-space-black.jpg',
+      '/images/products/macbook-pro-16-silver.jpg',
+    ]);
 
     const mbpColors = [
       {
         val: 'Space Black',
         code: '#2E2F32',
-        img: '/images/products/macbook-pro-16-m3-max.jpg',
+        img: '/images/products/macbook-pro-16-space-black.jpg',
         tag: 'SB',
       },
       {
         val: 'Silver',
         code: '#E3E4E5',
-        img: '/images/products/macbook-pro-16-m3-max.jpg',
+        img: '/images/products/macbook-pro-16-silver.jpg',
         tag: 'SIL',
       },
     ];
@@ -649,31 +668,36 @@ export class SeedService {
         category: categories['Laptop'],
       }),
     );
-    await attachImages(mba15, ['/images/products/macbook-air-15-m3.jpg']);
+    await attachImages(mba15, [
+      '/images/products/macbook-air-15-midnight.jpg',
+      '/images/products/macbook-air-15-starlight.jpg',
+      '/images/products/macbook-air-15-space-gray.jpg',
+      '/images/products/macbook-air-15-silver.jpg',
+    ]);
 
     const mbaColors = [
       {
         val: 'Midnight',
         code: '#191F26',
-        img: '/images/products/macbook-air-15-m3.jpg',
+        img: '/images/products/macbook-air-15-midnight.jpg',
         tag: 'MID',
       },
       {
         val: 'Starlight',
         code: '#F0E5D8',
-        img: '/images/products/macbook-air-15-m3.jpg',
+        img: '/images/products/macbook-air-15-starlight.jpg',
         tag: 'STA',
       },
       {
         val: 'Space Gray',
         code: '#535150',
-        img: '/images/products/macbook-air-15-m3.jpg',
+        img: '/images/products/macbook-air-15-space-gray.jpg',
         tag: 'SGY',
       },
       {
         val: 'Silver',
         code: '#E3E4E5',
-        img: '/images/products/macbook-air-15-m3.jpg',
+        img: '/images/products/macbook-air-15-silver.jpg',
         tag: 'SIL',
       },
     ];
@@ -715,19 +739,22 @@ export class SeedService {
         category: categories['Máy tính bảng'],
       }),
     );
-    await attachImages(ipadPro, ['/images/products/ipad-pro-m4-13.jpg']);
+    await attachImages(ipadPro, [
+      '/images/products/ipad-pro-m4-13-space-black.jpg',
+      '/images/products/ipad-pro-m4-13-silver.jpg',
+    ]);
 
     const ipadProColors = [
       {
         val: 'Space Black',
         code: '#2E2F32',
-        img: '/images/products/ipad-pro-m4-13.jpg',
+        img: '/images/products/ipad-pro-m4-13-space-black.jpg',
         tag: 'SB',
       },
       {
         val: 'Silver',
         code: '#E3E4E5',
-        img: '/images/products/ipad-pro-m4-13.jpg',
+        img: '/images/products/ipad-pro-m4-13-silver.jpg',
         tag: 'SIL',
       },
     ];
@@ -779,31 +806,36 @@ export class SeedService {
         category: categories['Máy tính bảng'],
       }),
     );
-    await attachImages(ipadAir, ['/images/products/ipad-air-m2-11.jpg']);
+    await attachImages(ipadAir, [
+      '/images/products/ipad-air-m2-11-space-gray.jpg',
+      '/images/products/ipad-air-m2-11-starlight.jpg',
+      '/images/products/ipad-air-m2-11-blue.jpg',
+      '/images/products/ipad-air-m2-11-purple.jpg',
+    ]);
 
     const ipadAirColors = [
       {
         val: 'Space Gray',
         code: '#535150',
-        img: '/images/products/ipad-air-m2-11.jpg',
+        img: '/images/products/ipad-air-m2-11-space-gray.jpg',
         tag: 'SGY',
       },
       {
         val: 'Starlight',
         code: '#F0E5D8',
-        img: '/images/products/ipad-air-m2-11.jpg',
+        img: '/images/products/ipad-air-m2-11-starlight.jpg',
         tag: 'STA',
       },
       {
         val: 'Blue',
         code: '#6E9BC5',
-        img: '/images/products/ipad-air-m2-11.jpg',
+        img: '/images/products/ipad-air-m2-11-blue.jpg',
         tag: 'BLU',
       },
       {
         val: 'Purple',
         code: '#A799C7',
-        img: '/images/products/ipad-air-m2-11.jpg',
+        img: '/images/products/ipad-air-m2-11-purple.jpg',
         tag: 'PUR',
       },
     ];
@@ -844,20 +876,23 @@ export class SeedService {
         category: categories['Đồng hồ thông minh'],
       }),
     );
-    await attachImages(awu2, ['/images/products/apple-watch-ultra-2.jpg']);
+    await attachImages(awu2, [
+      '/images/products/apple-watch-ultra-2-natural-titanium.jpg',
+      '/images/products/apple-watch-ultra-2-black-titanium.jpg',
+    ]);
 
     const awuColors = [
       {
         val: 'Natural Titanium',
         code: '#9E978E',
-        img: '/images/products/apple-watch-ultra-2.jpg',
+        img: '/images/products/apple-watch-ultra-2-natural-titanium.jpg',
         tag: 'NAT',
         stocks: [18, 12, 9],
       },
       {
         val: 'Black Titanium',
         code: '#1D1D1F',
-        img: '/images/products/apple-watch-ultra-2.jpg',
+        img: '/images/products/apple-watch-ultra-2-black-titanium.jpg',
         tag: 'BLK',
         stocks: [14, 0, 11], // Black Titanium + Trail Loop tạm hết
       },
@@ -897,25 +932,29 @@ export class SeedService {
         category: categories['Đồng hồ thông minh'],
       }),
     );
-    await attachImages(aws9, ['/images/products/apple-watch-series-9.jpg']);
+    await attachImages(aws9, [
+      '/images/products/apple-watch-series-9-midnight.jpg',
+      '/images/products/apple-watch-series-9-starlight.jpg',
+      '/images/products/apple-watch-series-9-silver.jpg',
+    ]);
 
     const awsColors = [
       {
         val: 'Midnight',
         code: '#191F26',
-        img: '/images/products/apple-watch-series-9.jpg',
+        img: '/images/products/apple-watch-series-9-midnight.jpg',
         tag: 'MID',
       },
       {
         val: 'Starlight',
         code: '#F0E5D8',
-        img: '/images/products/apple-watch-series-9.jpg',
+        img: '/images/products/apple-watch-series-9-starlight.jpg',
         tag: 'STA',
       },
       {
         val: 'Silver',
         code: '#E3E4E5',
-        img: '/images/products/apple-watch-series-9.jpg',
+        img: '/images/products/apple-watch-series-9-silver.jpg',
         tag: 'SIL',
       },
     ];
@@ -986,41 +1025,47 @@ export class SeedService {
         category: categories['Âm thanh'],
       }),
     );
-    await attachImages(apm, ['/images/products/airpods-max.jpg']);
+    await attachImages(apm, [
+      '/images/products/airpods-max-midnight.jpg',
+      '/images/products/airpods-max-starlight.jpg',
+      '/images/products/airpods-max-blue.jpg',
+      '/images/products/airpods-max-orange.jpg',
+      '/images/products/airpods-max-purple.jpg',
+    ]);
 
     const apmColors = [
       {
         val: 'Midnight',
         code: '#191F26',
-        img: '/images/products/airpods-max.jpg',
+        img: '/images/products/airpods-max-midnight.jpg',
         tag: 'MID',
         stock: 22,
       },
       {
         val: 'Starlight',
         code: '#F0E5D8',
-        img: '/images/products/airpods-max.jpg',
+        img: '/images/products/airpods-max-starlight.jpg',
         tag: 'STA',
         stock: 16,
       },
       {
         val: 'Blue',
         code: '#6E9BC5',
-        img: '/images/products/airpods-max.jpg',
+        img: '/images/products/airpods-max-blue.jpg',
         tag: 'BLU',
         stock: 14,
       },
       {
         val: 'Orange',
         code: '#E05338',
-        img: '/images/products/airpods-max.jpg',
+        img: '/images/products/airpods-max-orange.jpg',
         tag: 'ORA',
         stock: 3, // Sắp hết hàng
       },
       {
         val: 'Purple',
         code: '#A799C7',
-        img: '/images/products/airpods-max.jpg',
+        img: '/images/products/airpods-max-purple.jpg',
         tag: 'PUR',
         stock: 11,
       },
@@ -1101,30 +1146,39 @@ export class SeedService {
         category: categories['Phụ kiện'],
       }),
     );
-    await attachImages(magsafeCable, ['/images/products/apple-magsafe-3-cable.jpg']);
+    await attachImages(magsafeCable, [
+      '/images/products/apple-magsafe-3-cable-space-black.jpg',
+      '/images/products/apple-magsafe-3-cable-silver.jpg',
+      '/images/products/apple-magsafe-3-cable-midnight.jpg',
+      '/images/products/apple-magsafe-3-cable-starlight.jpg',
+    ]);
 
     const msColors = [
       {
         val: 'Space Black',
         code: '#2E2F32',
+        img: '/images/products/apple-magsafe-3-cable-space-black.jpg',
         tag: 'SB',
         stock: 45,
       },
       {
         val: 'Silver',
         code: '#E3E4E5',
+        img: '/images/products/apple-magsafe-3-cable-silver.jpg',
         tag: 'SIL',
         stock: 60,
       },
       {
         val: 'Midnight',
         code: '#191F26',
+        img: '/images/products/apple-magsafe-3-cable-midnight.jpg',
         tag: 'MID',
         stock: 38,
       },
       {
         val: 'Starlight',
         code: '#F0E5D8',
+        img: '/images/products/apple-magsafe-3-cable-starlight.jpg',
         tag: 'STA',
         stock: 27,
       },
@@ -1138,7 +1192,7 @@ export class SeedService {
         1190000,
         c.stock,
         [colorOv],
-        '/images/products/apple-magsafe-3-cable.jpg',
+        c.img,
       );
     }
     products.push(magsafeCable);
@@ -1156,34 +1210,39 @@ export class SeedService {
         category: categories['Phụ kiện'],
       }),
     );
-    await attachImages(case16pm, ['/images/products/iphone-16-pro-max-case.jpg']);
+    await attachImages(case16pm, [
+      '/images/products/iphone-16-pro-max-case-black.jpg',
+      '/images/products/iphone-16-pro-max-case-denim.jpg',
+      '/images/products/iphone-16-pro-max-case-star-fruit.jpg',
+      '/images/products/iphone-16-pro-max-case-stone-gray.jpg',
+    ]);
 
     const caseColors = [
       {
         val: 'Black',
         code: '#2B2B2E',
-        img: '/images/products/iphone-16-pro-max-case.jpg',
+        img: '/images/products/iphone-16-pro-max-case-black.jpg',
         tag: 'BLK',
         stock: 50,
       },
       {
         val: 'Denim',
         code: '#4A5D78',
-        img: '/images/products/iphone-16-pro-max-case.jpg',
+        img: '/images/products/iphone-16-pro-max-case-denim.jpg',
         tag: 'DNM',
         stock: 32,
       },
       {
         val: 'Star Fruit',
         code: '#E1D97E',
-        img: '/images/products/iphone-16-pro-max-case.jpg',
+        img: '/images/products/iphone-16-pro-max-case-star-fruit.jpg',
         tag: 'STF',
         stock: 18,
       },
       {
         val: 'Stone Gray',
         code: '#8A8B8E',
-        img: '/images/products/iphone-16-pro-max-case.jpg',
+        img: '/images/products/iphone-16-pro-max-case-stone-gray.jpg',
         tag: 'STG',
         stock: 25,
       },

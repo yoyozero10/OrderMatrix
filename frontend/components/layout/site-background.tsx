@@ -30,7 +30,7 @@ export function SiteBackground() {
         glow={isDark ? 0.9 : 0.45}
         brightness={isDark ? 0.92 : 0.9}
         fade={isDark ? 0.3 : 0.35}
-        opacity={isDark ? 0.72 : 0.34}
+        opacity={isDark ? 0.72 : 0.46}
         mouseInteraction
         mouseStrength={isDark ? 0.95 : 0.85}
         clickBurst

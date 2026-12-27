@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { Brand } from "@/components/layout/brand";
 import { Icon } from "@/components/ui/icon";
 import { useAuth } from "@/providers/auth-provider";
+import { useTheme } from "@/providers/theme-provider";
 import { useWishlist } from "@/providers/wishlist-provider";
 import { cartApi } from "@/lib/api/services";
 import { CART_UPDATED_EVENT, getGuestCartCount } from "@/lib/guest-cart";
@@ -14,6 +15,7 @@ export function MainHeader() {
   const pathname = usePathname();
   const router = useRouter();
   const { isReady, isAuthenticated, accessToken, isAdmin, logout } = useAuth();
+  const { isDark, toggleTheme } = useTheme();
   const { count: wishlistCount } = useWishlist();
   const [cartCount, setCartCount] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -71,6 +73,15 @@ export function MainHeader() {
         </nav>
 
         <div className="header-actions">
+          <button
+            type="button"
+            className="header-icon"
+            onClick={toggleTheme}
+            aria-label={isDark ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"}
+            title={isDark ? "Giao diện sáng" : "Giao diện tối"}
+          >
+            <Icon name={isDark ? "sun" : "moon"} width="19" height="19" />
+          </button>
           <Link href="/wishlist" className="header-icon" aria-label={`Yêu thích (${wishlistCount})`}
             aria-current={pathname === "/wishlist" ? "page" : undefined}>
             <Icon name="heart" />

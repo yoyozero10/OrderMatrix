@@ -36,13 +36,18 @@ export const metadata: Metadata = {
   }
 };
 
+const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('om_theme');var m=t==='light'?'light':'dark';var r=document.documentElement;r.classList.toggle('dark',m==='dark');r.dataset.theme=m;}catch(e){}})();`;
+
 export default function RootLayout({
   children
 }: Readonly<{
   children: ReactNode;
 }>) {
   return (
-    <html lang="vi">
+    <html lang="vi" className="dark" data-theme="dark" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body>
         <AppProviders>
           <SiteBackground />

@@ -196,7 +196,7 @@ export function SepayPaymentCard({
               alt={`Mã VietQR SePay cho đơn hàng ${info.orderCode}`}
               width={196}
               height={196}
-              className="h-[196px] w-[196px] rounded-xl bg-white object-contain"
+              className="qr-surface-white h-[196px] w-[196px] rounded-xl bg-white p-1.5 object-contain"
               onError={() => setQrFailed(true)}
             />
           ) : (

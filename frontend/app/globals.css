@@ -58,6 +58,99 @@
   --page-ink: var(--ink);
 }
 
+html.dark {
+  color-scheme: dark;
+  --bg: #080d0b;
+  --surface: #111a16;
+  --ink: #eef4f0;
+  --muted: #98aba0;
+  --line: #23352d;
+  --accent: #2e8b67;
+  --forest: #194737;
+  --lime: #daf39c;
+  --wash: #182721;
+  --color-canvas: 8 13 11;
+  --color-ink: 238 244 240;
+  --color-moss: 46 139 103;
+  --color-ember: 251 191 36;
+  --color-cloud: 17 26 22;
+  --color-slate: 152 171 160;
+  --color-mist: 35 53 45;
+  --color-panel: 20 31 27;
+  --color-wash: 24 39 33;
+  --color-success: 74 222 128;
+  --color-danger: 248 113 113;
+  --color-moss-strong: 37 115 85;
+  --color-danger-strong: 220 38 38;
+  --color-lime: 218 243 156;
+}
+
+html.dark ::selection { background: var(--lime); color: #0c1b15; }
+html.dark .site-header { background: rgba(10, 17, 14, 0.78); border-bottom-color: var(--line); }
+html.dark .site-footer { background: rgba(10, 17, 14, 0.74); border-top-color: var(--line); }
+html.dark .header-nav a:hover,
+html.dark .header-nav a[aria-current],
+html.dark .header-icon:not(.header-account):hover,
+html.dark .header-icon:not(.header-account)[aria-current],
+html.dark .header-logout:hover { background: var(--wash); color: var(--lime); }
+html.dark .header-account { background: var(--accent); color: #fff; }
+html.dark .header-account:hover { background: #37a078; }
+html.dark .category-control { background: rgba(17, 26, 22, 0.85); backdrop-filter: blur(8px); }
+html.dark .category-control:hover { border-color: #3a5c4c; background: var(--wash); }
+html.dark .category-control[aria-pressed="true"] { border-color: var(--accent); background: var(--forest); color: #fff; }
+html.dark .filter-option:hover,
+html.dark .filter-option[aria-pressed="true"] { background: var(--wash); border-color: var(--accent); color: var(--lime); }
+html.dark .product-tile { background: rgba(17, 26, 22, 0.88); backdrop-filter: blur(10px); }
+html.dark .product-tile:hover { border-color: #3c6553; }
+html.dark .tile-save,
+html.dark .tile-arrow { background: rgba(17, 26, 22, 0.86); color: var(--ink); border-color: var(--line); }
+html.dark .tile-save[aria-pressed="true"] { color: #fb7185; }
+html.dark .tile-save:hover,
+html.dark .tile-arrow:hover { background: var(--wash); color: var(--lime); }
+html.dark .empty-icon { color: var(--lime); }
+html.dark .admin-nav a:hover { color: var(--ink); }
+html.dark .admin-nav a[aria-current] { background: var(--forest); color: #fff; }
+html.dark .storefront-cover { border: 1px solid rgba(218, 243, 156, 0.14); box-shadow: 0 24px 60px -24px rgba(0, 0, 0, 0.7); }
+
+/* Harmonize utility classes in dark mode while keeping VietQR quiet-zone white */
+html.dark .bg-white:not(.qr-surface-white) { background-color: var(--surface) !important; }
+html.dark .hover\:bg-white:hover:not(.qr-surface-white) { background-color: var(--wash) !important; }
+html.dark .border-black\/10,
+html.dark .border-black\/15,
+html.dark .border-black\/20 { border-color: rgba(255, 255, 255, 0.13) !important; }
+html.dark .hover\:border-black\/20:hover { border-color: rgba(255, 255, 255, 0.28) !important; }
+html.dark .bg-black\/\[0\.04\],
+html.dark .bg-black\/\[0\.03\],
+html.dark .bg-black\/\[0\.01\] { background-color: rgba(255, 255, 255, 0.05) !important; }
+html.dark .bg-emerald-50,
+html.dark .bg-emerald-50\/70 { background-color: rgba(16, 185, 129, 0.14) !important; border-color: rgba(52, 211, 153, 0.3) !important; }
+html.dark .text-emerald-700,
+html.dark .text-emerald-800,
+html.dark .text-emerald-900 { color: #86efac !important; }
+html.dark .bg-rose-50 { background-color: rgba(244, 63, 94, 0.14) !important; border-color: rgba(251, 113, 133, 0.32) !important; }
+html.dark .text-rose-700,
+html.dark .text-rose-800 { color: #fda4af !important; }
+html.dark .bg-amber-50,
+html.dark .bg-amber-50\/80 { background-color: rgba(245, 158, 11, 0.14) !important; border-color: rgba(251, 191, 36, 0.32) !important; }
+html.dark .text-amber-800,
+html.dark .text-amber-900 { color: #fde68a !important; }
+html.dark .bg-orange-50,
+html.dark .bg-orange-50\/40 { background-color: rgba(249, 115, 22, 0.14) !important; border-color: rgba(251, 146, 60, 0.32) !important; }
+html.dark .text-orange-800,
+html.dark .text-orange-900 { color: #fdba74 !important; }
+html.dark .bg-indigo-50 { background-color: rgba(99, 102, 241, 0.16) !important; border-color: rgba(129, 140, 248, 0.32) !important; }
+html.dark .text-indigo-800,
+html.dark .text-indigo-900 { color: #c7d2fe !important; }
+
+/* Dark jewel status pills */
+html.dark .bg-amber-100 { background-color: rgba(245, 158, 11, 0.18) !important; border-color: rgba(251, 191, 36, 0.35) !important; color: #fde68a !important; }
+html.dark .bg-sky-100 { background-color: rgba(14, 165, 233, 0.18) !important; border-color: rgba(56, 189, 248, 0.35) !important; color: #bae6fd !important; }
+html.dark .bg-teal-100 { background-color: rgba(20, 184, 166, 0.18) !important; border-color: rgba(45, 212, 191, 0.35) !important; color: #99f6e4 !important; }
+html.dark .bg-emerald-100 { background-color: rgba(16, 185, 129, 0.18) !important; border-color: rgba(52, 211, 153, 0.35) !important; color: #a7f3d0 !important; }
+html.dark .bg-orange-100 { background-color: rgba(249, 115, 22, 0.18) !important; border-color: rgba(251, 146, 60, 0.35) !important; color: #fed7aa !important; }
+html.dark .bg-indigo-100 { background-color: rgba(99, 102, 241, 0.2) !important; border-color: rgba(129, 140, 248, 0.35) !important; color: #c7d2fe !important; }
+html.dark .bg-rose-100 { background-color: rgba(244, 63, 94, 0.18) !important; border-color: rgba(251, 113, 133, 0.35) !important; color: #fecdd3 !important; }
+
 html {
   scroll-behavior: smooth;
   scroll-padding-top: calc(var(--header-height) + 20px);

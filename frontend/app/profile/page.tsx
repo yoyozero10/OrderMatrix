@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { SectionHeading } from "@/components/ui/section-heading";
+import { VietnamAddressSelect } from "@/components/ui/vietnam-address-select";
 import { getErrorMessage } from "@/lib/api/client";
 import { addressApi, userApi } from "@/lib/api/services";
 import type { UserAddress } from "@/lib/api/types";
@@ -30,7 +31,7 @@ const emptyAddressForm: AddressFormState = {
   address: "",
   ward: "",
   district: "",
-  city: "TP. Hồ Chí Minh",
+  city: "Thành phố Hồ Chí Minh",
   isDefault: false
 };
 
@@ -491,41 +492,45 @@ export default function ProfilePage() {
                 value={addressForm.fullName}
                 onChange={(e) => setAddressForm((prev) => ({ ...prev, fullName: e.target.value }))}
               />
-              <Input
-                aria-label="Điện thoại người nhận"
-                required
-                placeholder="Số điện thoại"
-                value={addressForm.phone}
-                onChange={(e) => setAddressForm((prev) => ({ ...prev, phone: e.target.value }))}
-              />
-              <Input
-                aria-label="Tỉnh hoặc thành phố"
-                required
-                placeholder="Tỉnh / Thành phố"
-                value={addressForm.city}
-                onChange={(e) => setAddressForm((prev) => ({ ...prev, city: e.target.value }))}
-              />
+              <div className="sm:col-span-2">
+                <Input
+                  aria-label="Điện thoại người nhận"
+                  required
+                  placeholder="Số điện thoại"
+                  value={addressForm.phone}
+                  onChange={(e) => setAddressForm((prev) => ({ ...prev, phone: e.target.value }))}
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <VietnamAddressSelect
+                  idPrefix="profile-addr"
+                  showLabels={false}
+                  requiredDistrict
+                  className="grid gap-2.5 sm:grid-cols-3"
+                  value={{
+                    city: addressForm.city,
+                    district: addressForm.district,
+                    ward: addressForm.ward
+                  }}
+                  onChange={(next) =>
+                    setAddressForm((prev) => ({
+                      ...prev,
+                      city: next.city,
+                      district: next.district,
+                      ward: next.ward
+                    }))
+                  }
+                />
+              </div>
               <div className="sm:col-span-2">
                 <Input
                   aria-label="Số nhà và tên đường"
                   required
-                  placeholder="Số nhà, tên đường"
+                  placeholder="Số nhà, tên đường cụ thể"
                   value={addressForm.address}
                   onChange={(e) => setAddressForm((prev) => ({ ...prev, address: e.target.value }))}
                 />
               </div>
-              <Input
-                aria-label="Phường hoặc xã"
-                placeholder="Phường / Xã"
-                value={addressForm.ward}
-                onChange={(e) => setAddressForm((prev) => ({ ...prev, ward: e.target.value }))}
-              />
-              <Input
-                aria-label="Quận hoặc huyện"
-                placeholder="Quận / Huyện"
-                value={addressForm.district}
-                onChange={(e) => setAddressForm((prev) => ({ ...prev, district: e.target.value }))}
-              />
             </div>
 
             <label className="flex items-center gap-2 text-xs text-ink">

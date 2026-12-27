@@ -10,7 +10,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
       <select
         ref={ref}
         className={cn(
-          "h-11 w-full min-w-0 rounded-lg border border-slate/40 bg-cloud px-3 text-sm text-ink transition-colors [&>option]:bg-cloud [&>option]:text-ink",
+          "h-11 w-full min-w-0 rounded-lg border border-slate/40 bg-cloud px-3 text-sm text-ink transition-colors [&_option]:bg-cloud [&_option]:text-ink [&_optgroup]:bg-cloud [&_optgroup]:text-slate",
           "focus:border-moss disabled:bg-canvas disabled:text-slate",
           className
         )}

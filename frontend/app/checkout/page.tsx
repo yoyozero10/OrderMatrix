@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
+import { VietnamAddressSelect } from "@/components/ui/vietnam-address-select";
 import { getErrorMessage } from "@/lib/api/client";
 import { addressApi, cartApi, orderApi, productApi } from "@/lib/api/services";
 import type { Cart, PaymentMethod, ShippingMethod, UserAddress } from "@/lib/api/types";
@@ -63,7 +64,7 @@ function CheckoutPageContent() {
     address: "",
     ward: "",
     district: "",
-    city: "TP. Hồ Chí Minh"
+    city: "Thành phố Hồ Chí Minh"
   });
 
   // Stable Idempotency-Key per unique checkout payload fingerprint
@@ -197,7 +198,7 @@ function CheckoutPageContent() {
       address: "",
       ward: "",
       district: "",
-      city: "TP. Hồ Chí Minh"
+      city: "Thành phố Hồ Chí Minh"
     });
   };
 
@@ -393,7 +394,7 @@ function CheckoutPageContent() {
           )}
 
           <form className="grid gap-4 sm:grid-cols-2" onSubmit={handleSubmit}>
-            <div className="sm:col-span-2 space-y-1.5">
+            <div className="space-y-1.5">
               <label htmlFor="shipping-name" className="text-sm font-semibold text-ink">Họ và tên người nhận</label>
               <Input
                 id="shipping-name"
@@ -424,23 +425,26 @@ function CheckoutPageContent() {
               />
             </div>
 
-            <div className="space-y-1.5">
-              <label htmlFor="shipping-city" className="text-sm font-semibold text-ink">Tỉnh / Thành phố</label>
-              <Input
-                id="shipping-city"
-                autoComplete="shipping address-level1"
-                required
-                value={form.city}
-                onChange={(event) => {
+            <div className="sm:col-span-2">
+              <VietnamAddressSelect
+                idPrefix="shipping"
+                showLabels
+                requiredDistrict
+                value={{ city: form.city, district: form.district, ward: form.ward }}
+                onChange={(next) => {
                   setSelectedAddressId("new");
-                  setForm((prev) => ({ ...prev, city: event.target.value }));
+                  setForm((prev) => ({
+                    ...prev,
+                    city: next.city,
+                    district: next.district,
+                    ward: next.ward
+                  }));
                 }}
-                placeholder="TP. Hồ Chí Minh"
               />
             </div>
 
             <div className="sm:col-span-2 space-y-1.5">
-              <label htmlFor="shipping-address" className="text-sm font-semibold text-ink">Địa chỉ nhận hàng</label>
+              <label htmlFor="shipping-address" className="text-sm font-semibold text-ink">Địa chỉ cụ thể (Số nhà, tên đường)</label>
               <Input
                 id="shipping-address"
                 autoComplete="shipping address-line1"
@@ -451,34 +455,6 @@ function CheckoutPageContent() {
                   setForm((prev) => ({ ...prev, address: event.target.value }));
                 }}
                 placeholder="Số 123 Đường Nguyễn Huệ"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label htmlFor="shipping-ward" className="text-sm font-semibold text-ink">Phường / Xã</label>
-              <Input
-                id="shipping-ward"
-                autoComplete="shipping address-level3"
-                value={form.ward}
-                onChange={(event) => {
-                  setSelectedAddressId("new");
-                  setForm((prev) => ({ ...prev, ward: event.target.value }));
-                }}
-                placeholder="Phường Bến Nghé"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label htmlFor="shipping-district" className="text-sm font-semibold text-ink">Quận / Huyện</label>
-              <Input
-                id="shipping-district"
-                autoComplete="shipping address-level2"
-                value={form.district}
-                onChange={(event) => {
-                  setSelectedAddressId("new");
-                  setForm((prev) => ({ ...prev, district: event.target.value }));
-                }}
-                placeholder="Quận 1"
               />
             </div>
 

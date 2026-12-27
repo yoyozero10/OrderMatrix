@@ -9,7 +9,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   const auth = useRequireAuth({ adminOnly: true });
 
   if (!auth.isReady) {
-    return <Card className="py-14 text-center text-sm text-slate">Loading admin area...</Card>;
+    return <Card role="status" className="py-14 text-center text-sm text-slate">Đang tải khu vực quản trị…</Card>;
   }
 
   if (!auth.isAuthenticated || !auth.isAdmin) {
@@ -17,9 +17,9 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[240px_1fr]">
+    <div className="grid gap-5 lg:grid-cols-[218px_minmax(0,1fr)] xl:gap-7">
       <AdminSidebar />
-      <div className="space-y-5">{children}</div>
+      <div className="admin-content min-w-0 space-y-5">{children}</div>
     </div>
   );
 }

@@ -6,14 +6,16 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { SectionHeading } from "@/components/ui/section-heading";
+import { AuthLayout } from "@/components/layout/auth-layout";
 import { authApi } from "@/lib/api/services";
 import { getErrorMessage } from "@/lib/api/client";
+import { authPageHref, safeAuthDestination } from "@/lib/auth-navigation";
 
 function ResetPasswordContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const tokenFromUrl = searchParams.get("token") ?? "";
+  const next = safeAuthDestination(searchParams.get("next"));
 
   const [token, setToken] = useState(tokenFromUrl);
   const [newPassword, setNewPassword] = useState("");
@@ -50,7 +52,7 @@ function ResetPasswordContent() {
     try {
       const res = await authApi.resetPassword(token.trim(), newPassword);
       setSuccess(res.message || "Đặt lại mật khẩu thành công.");
-      setTimeout(() => router.push("/login"), 1200);
+      setTimeout(() => router.push(authPageHref("/login", next)), 1200);
     } catch (err) {
       setError(getErrorMessage(err, "Token không hợp lệ hoặc đã hết hạn"));
     } finally {
@@ -59,20 +61,13 @@ function ResetPasswordContent() {
   };
 
   return (
-    <div className="mx-auto max-w-lg">
-      <Card className="space-y-6">
-        <SectionHeading
-          eyebrow="Bảo mật tài khoản"
-          title="Đặt lại mật khẩu"
-          description="Nhập mã xác thực và mật khẩu mới cho tài khoản của bạn."
-        />
+    <AuthLayout title="Đặt lại mật khẩu" description="Nhập mã xác thực và mật khẩu mới cho tài khoản của bạn.">
 
         <form className="space-y-4" onSubmit={handleSubmit}>
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold uppercase tracking-[0.14em] text-slate">
-              Reset Token
-            </label>
+            <label htmlFor="reset-token">Mã xác thực</label>
             <Input
+              id="reset-token"
               required
               value={token}
               onChange={(e) => setToken(e.target.value)}
@@ -82,10 +77,10 @@ function ResetPasswordContent() {
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold uppercase tracking-[0.14em] text-slate">
-              Mật khẩu mới
-            </label>
+            <label htmlFor="new-password">Mật khẩu mới</label>
             <Input
+              id="new-password"
+              autoComplete="new-password"
               type="password"
               required
               minLength={6}
@@ -95,10 +90,10 @@ function ResetPasswordContent() {
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold uppercase tracking-[0.14em] text-slate">
-              Xác nhận mật khẩu mới
-            </label>
+            <label htmlFor="confirm-password">Xác nhận mật khẩu mới</label>
             <Input
+              id="confirm-password"
+              autoComplete="new-password"
               type="password"
               required
               minLength={6}
@@ -107,26 +102,25 @@ function ResetPasswordContent() {
             />
           </div>
 
-          {error && <p className="text-sm font-semibold text-rose-700">{error}</p>}
+          {error && <p role="alert" className="text-sm font-semibold text-rose-700">{error}</p>}
           {success && (
-            <p className="text-sm font-semibold text-emerald-700">
+            <p role="status" className="text-sm font-semibold text-emerald-700">
               {success} Đang chuyển về trang đăng nhập...
             </p>
           )}
 
-          <Button type="submit" loading={isSubmitting} className="w-full">
+          <Button type="submit" size="lg" loading={isSubmitting} className="w-full">
             Xác nhận đặt lại mật khẩu
           </Button>
         </form>
 
         <p className="text-sm text-slate">
-          Chưa có mã token?{" "}
-          <Link href="/forgot-password" className="font-semibold text-ink underline">
+          Chưa có mã xác thực?{" "}
+          <Link href={authPageHref("/forgot-password", next)} className="font-semibold text-ink underline">
             Gửi lại yêu cầu
           </Link>
         </p>
-      </Card>
-    </div>
+    </AuthLayout>
   );
 }
 

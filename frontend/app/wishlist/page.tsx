@@ -1,9 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ProductCard } from "@/components/product/product-card";
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { getErrorMessage } from "@/lib/api/client";
 import { wishlistApi } from "@/lib/api/services";
@@ -44,7 +43,7 @@ export default function WishlistPage() {
 
   if (!auth.isReady || isLoading) {
     return (
-      <Card className="py-16 text-center text-sm text-[#86868b]">
+      <Card className="py-16 text-center text-sm text-slate">
         Đang tải danh sách yêu thích...
       </Card>
     );
@@ -52,56 +51,53 @@ export default function WishlistPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="page-heading flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-[#1d1d1f]">
+          <h1 className="page-title">
             Sản phẩm yêu thích
           </h1>
-          <p className="text-xs text-[#86868b] mt-1">
+          <p className="mt-2 text-sm text-slate">
             {visibleProducts.length === 0
               ? "Chưa có sản phẩm nào được lưu"
               : `Bạn đang lưu ${visibleProducts.length} sản phẩm yêu thích`}
           </p>
         </div>
-        <Link href="/">
-          <Button variant="secondary" size="sm" className="text-xs">
+        <ButtonLink href="/" variant="secondary" size="sm" className="text-xs">
             Khám phá thêm
-          </Button>
-        </Link>
+          </ButtonLink>
       </div>
 
       {error && (
-        <Card className="border-[#ff3b30]/20 bg-[#ff3b30]/5 py-3 px-4 text-xs font-semibold text-[#ff3b30]">
-          {error}
+        <Card role="alert" className="flex flex-wrap items-center justify-between gap-3 border-rose-200 bg-rose-50 py-3 text-sm text-rose-800">
+          <p>{error}</p>
+          <Button size="sm" variant="secondary" onClick={() => void loadWishlist()}>Thử lại</Button>
         </Card>
       )}
 
-      {visibleProducts.length === 0 ? (
+      {!error && (visibleProducts.length === 0 ? (
         <Card className="py-20 text-center space-y-4">
-          <div className="h-12 w-12 rounded-full bg-black/[0.04] mx-auto grid place-items-center text-[#86868b]">
+          <div className="h-12 w-12 rounded-full bg-black/[0.04] mx-auto grid place-items-center text-slate">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75">
               <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
             </svg>
           </div>
           <div>
-            <p className="text-sm font-semibold text-[#1d1d1f]">
+            <p className="text-sm font-semibold text-ink">
               Danh sách yêu thích đang trống
             </p>
-            <p className="text-xs text-[#86868b] mt-1">
+            <p className="text-xs text-slate mt-1">
               Nhấn biểu tượng trái tim trên bất kỳ sản phẩm nào để lưu lại xem sau.
             </p>
           </div>
-          <Link href="/">
-            <Button size="sm">Xem danh mục sản phẩm</Button>
-          </Link>
+          <ButtonLink href="/" size="sm">Xem danh mục sản phẩm</ButtonLink>
         </Card>
       ) : (
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-4 min-[430px]:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
           {visibleProducts.map((product) => (
             <ProductCard key={product.id} product={product} />
           ))}
         </div>
-      )}
+      ))}
     </div>
   );
 }

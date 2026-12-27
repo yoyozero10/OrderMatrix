@@ -1,63 +1,63 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { DataSource, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
 import request from 'supertest';
 import * as bcrypt from 'bcrypt';
 import { createConnection } from 'mysql2/promise';
 import { App } from 'supertest/types';
+import { randomUUID } from 'node:crypto';
+import { ProductVariant } from '../src/products/entities/product-variant.entity';
 import { AppModule } from '../src/app.module';
 import { User } from '../src/users/entities/user.entity';
 import { Category } from '../src/categories/entities/category.entity';
 import { Product } from '../src/products/entities/product.entity';
 import { Cart } from '../src/cart/entities/cart.entity';
-import { CartItem } from '../src/cart/entities/cart-item.entity';
 import { Order } from '../src/orders/entities/order.entity';
 
 describe('Cart + Orders Integration (MySQL)', () => {
   let app: INestApplication<App>;
-  let dataSource: DataSource;
   let userRepository: Repository<User>;
   let categoryRepository: Repository<Category>;
   let productRepository: Repository<Product>;
   let cartRepository: Repository<Cart>;
-  let cartItemRepository: Repository<CartItem>;
   let orderRepository: Repository<Order>;
-  let productId: string;
+  let variantRepository: Repository<ProductVariant>;
+  let variantId: string;
+  let databaseCreated = false;
 
-  const TEST_DB = 'ecommerce_test_db';
+  const TEST_DB = 'ecommerce_test_' + randomUUID().replace(/-/g, '');
   const DB_HOST = process.env.DB_HOST || 'localhost';
   const DB_PORT = Number(process.env.DB_PORT || 3307);
   const DB_USERNAME = process.env.DB_USERNAME || 'root';
   const DB_PASSWORD = process.env.DB_PASSWORD || 'daithang';
 
+  const connect = () => createConnection({
+    host: DB_HOST, port: DB_PORT, user: DB_USERNAME, password: DB_PASSWORD,
+  });
+
   const ensureTestDatabase = async (): Promise<void> => {
-    const conn = await createConnection({
-      host: DB_HOST,
-      port: DB_PORT,
-      user: DB_USERNAME,
-      password: DB_PASSWORD,
-      multipleStatements: true,
-    });
-    await conn.query(`CREATE DATABASE IF NOT EXISTS \`${TEST_DB}\``);
-    await conn.end();
+    const connection = await connect();
+    try {
+      await connection.query("CREATE DATABASE ??", [TEST_DB]);
+      databaseCreated = true;
+    } finally {
+      await connection.end();
+    }
   };
 
   const truncateAllTables = async (): Promise<void> => {
-    const tables = await dataSource.query(
-      `
-      SELECT table_name AS tableName
-      FROM information_schema.tables
-      WHERE table_schema = ?
-      `,
-      [TEST_DB],
-    );
-
-    await dataSource.query('SET FOREIGN_KEY_CHECKS = 0');
-    for (const row of tables) {
-      await dataSource.query(`TRUNCATE TABLE \`${row.tableName}\``);
+    const connection = await connect();
+    try {
+      await connection.changeUser({ database: TEST_DB });
+      const [tables] = await connection.query<import("mysql2").RowDataPacket[]>(
+        "SELECT table_name AS tableName FROM information_schema.tables WHERE table_schema = ?", [TEST_DB]
+      );
+      await connection.query("SET FOREIGN_KEY_CHECKS = 0");
+      for (const table of tables) await connection.query("TRUNCATE TABLE ??", [table.tableName]);
+    } finally {
+      await connection.end();
     }
-    await dataSource.query('SET FOREIGN_KEY_CHECKS = 1');
   };
 
   const seedCatalog = async (): Promise<void> => {
@@ -72,13 +72,15 @@ describe('Cart + Orders Integration (MySQL)', () => {
       productRepository.create({
         name: 'Integration Product',
         description: 'product for integration tests',
-        price: 100,
-        stock: 5,
+        basePrice: 100,
         status: 'active',
         category,
       }),
     );
-    productId = product.id;
+    const variant = await variantRepository.save(variantRepository.create({
+      product, sku: "INTEGRATION-BASE", price: 100, stock: 5, status: "active"
+    }));
+    variantId = variant.id;
   };
 
   const seedAdmin = async (): Promise<void> => {
@@ -125,6 +127,8 @@ describe('Cart + Orders Integration (MySQL)', () => {
     process.env.DB_USERNAME = DB_USERNAME;
     process.env.DB_PASSWORD = DB_PASSWORD;
     process.env.DB_DATABASE = TEST_DB;
+    process.env.DB_SYNCHRONIZE = "true";
+    process.env.DB_RUN_MIGRATIONS = "false";
     process.env.JWT_SECRET =
       process.env.JWT_SECRET || 'integration-secret-change-me';
     process.env.JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '30m';
@@ -144,12 +148,11 @@ describe('Cart + Orders Integration (MySQL)', () => {
     );
     await app.init();
 
-    dataSource = app.get(DataSource);
     userRepository = app.get(getRepositoryToken(User));
     categoryRepository = app.get(getRepositoryToken(Category));
     productRepository = app.get(getRepositoryToken(Product));
+    variantRepository = app.get(getRepositoryToken(ProductVariant));
     cartRepository = app.get(getRepositoryToken(Cart));
-    cartItemRepository = app.get(getRepositoryToken(CartItem));
     orderRepository = app.get(getRepositoryToken(Order));
   });
 
@@ -160,7 +163,15 @@ describe('Cart + Orders Integration (MySQL)', () => {
   });
 
   afterAll(async () => {
-    await app.close();
+    try {
+      await app?.close();
+    } finally {
+      if (databaseCreated) {
+        const connection = await connect();
+        try { await connection.query("DROP DATABASE ??", [TEST_DB]); }
+        finally { await connection.end(); }
+      }
+    }
   });
 
   it('register -> login -> add to cart -> checkout decrements stock and clears cart', async () => {
@@ -171,7 +182,7 @@ describe('Cart + Orders Integration (MySQL)', () => {
       .post('/api/cart/items')
       .set('Authorization', `Bearer ${token}`)
       .send({
-        productId,
+        variantId,
         quantity: 2,
       })
       .expect(201);
@@ -193,7 +204,7 @@ describe('Cart + Orders Integration (MySQL)', () => {
     expect(checkout.body.orderStatus).toBe('pending');
     expect(checkout.body.items).toHaveLength(1);
 
-    const product = await productRepository.findOne({ where: { id: productId } });
+    const product = await variantRepository.findOne({ where: { id: variantId } });
     expect(product?.stock).toBe(3);
 
     const user = await userRepository.findOne({
@@ -217,7 +228,7 @@ describe('Cart + Orders Integration (MySQL)', () => {
       .post('/api/cart/items')
       .set('Authorization', `Bearer ${token}`)
       .send({
-        productId,
+        variantId,
         quantity: 2,
       })
       .expect(201);
@@ -236,7 +247,7 @@ describe('Cart + Orders Integration (MySQL)', () => {
       })
       .expect(201);
 
-    let product = await productRepository.findOne({ where: { id: productId } });
+    let product = await variantRepository.findOne({ where: { id: variantId } });
     expect(product?.stock).toBe(3);
 
     await request(app.getHttpServer())
@@ -244,7 +255,7 @@ describe('Cart + Orders Integration (MySQL)', () => {
       .set('Authorization', `Bearer ${token}`)
       .expect(200);
 
-    product = await productRepository.findOne({ where: { id: productId } });
+    product = await variantRepository.findOne({ where: { id: variantId } });
     expect(product?.stock).toBe(5);
   });
 
@@ -259,7 +270,7 @@ describe('Cart + Orders Integration (MySQL)', () => {
       .post('/api/cart/items')
       .set('Authorization', `Bearer ${token}`)
       .send({
-        productId,
+        variantId,
         quantity: 999,
       })
       .expect(400);
@@ -276,7 +287,7 @@ describe('Cart + Orders Integration (MySQL)', () => {
       .post('/api/cart/items')
       .set('Authorization', `Bearer ${customerToken}`)
       .send({
-        productId,
+        variantId,
         quantity: 1,
       })
       .expect(201);
@@ -313,7 +324,7 @@ describe('Cart + Orders Integration (MySQL)', () => {
       .post('/api/cart/items')
       .set('Authorization', `Bearer ${customerToken}`)
       .send({
-        productId,
+        variantId,
         quantity: 1,
       })
       .expect(201);
@@ -363,5 +374,76 @@ describe('Cart + Orders Integration (MySQL)', () => {
     });
     expect(order?.orderStatus).toBe('completed');
     expect(order?.paymentStatus).toBe('paid');
+  });
+
+  it('validates a voucher, pays a MOCK order and exposes it in the admin date range', async () => {
+    await registerCustomer('customer.payment@test.com');
+    const customerToken = await loginAndGetToken('customer.payment@test.com', 'Secret123');
+    const adminToken = await loginAndGetToken('admin.integration@test.com', 'Admin123');
+
+    await request(app.getHttpServer())
+      .post('/api/admin/coupons')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        code: 'INTEGRATION20',
+        discountType: 'fixed',
+        discountValue: 20,
+        usageLimit: 10,
+        startDate: new Date(Date.now() - 86_400_000).toISOString(),
+        endDate: new Date(Date.now() + 86_400_000).toISOString(),
+      })
+      .expect(201);
+
+    const voucher = await request(app.getHttpServer())
+      .post('/api/coupons/apply')
+      .set('Authorization', `Bearer ${customerToken}`)
+      .send({ code: 'INTEGRATION20', orderTotal: 100 })
+      .expect(201);
+    expect(voucher.body.discountAmount).toBe(20);
+
+    const checkout = await request(app.getHttpServer())
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${customerToken}`)
+      .send({
+        shippingAddress: {
+          fullName: 'Integration Customer',
+          phone: '0900000000',
+          address: '123 Integration Street',
+          city: 'HCM',
+        },
+        buyNowItem: { variantId, quantity: 1 },
+        paymentMethod: 'MOCK',
+        couponCode: 'INTEGRATION20',
+      })
+      .expect(201);
+    expect(checkout.body.discountAmount).toBe(20);
+    expect(checkout.body.paymentStatus).toBe('pending');
+
+    const paid = await request(app.getHttpServer())
+      .post(`/api/orders/${checkout.body.id}/pay`)
+      .set('Authorization', `Bearer ${customerToken}`)
+      .expect(201);
+    expect(paid.body.paymentStatus).toBe('paid');
+    expect(paid.body.orderStatus).toBe('processing');
+
+    const detail = await request(app.getHttpServer())
+      .get(`/api/admin/orders/${checkout.body.id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    expect(detail.body.items[0].skuSnapshot).toBe('INTEGRATION-BASE');
+
+    const listed = await request(app.getHttpServer())
+      .get('/api/admin/orders')
+      .query({ page: 1, limit: 50, startDate: '2000-01-01', endDate: '2099-12-31' })
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    expect(listed.body.data.map((order: { id: string }) => order.id)).toEqual([checkout.body.id]);
+
+    const excluded = await request(app.getHttpServer())
+      .get('/api/admin/orders')
+      .query({ startDate: '2000-01-01', endDate: '2000-01-02' })
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    expect(excluded.body.data).toEqual([]);
   });
 });

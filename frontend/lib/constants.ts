@@ -27,10 +27,10 @@ export const STATUS_COLORS: Record<OrderStatus, string> = {
   cancelled: "bg-rose-100 text-rose-800 border-rose-200"
 };
 
-export const PAYMENT_METHOD_OPTIONS = [
-  { value: "COD", label: "Cash on Delivery" },
-  { value: "MOCK", label: "Mock Payment" }
-] as const;
+export const PAYMENT_METHOD_LABELS = {
+  COD: "Thanh toán khi nhận hàng",
+  MOCK: "Thanh toán trực tuyến giả lập"
+} as const;
 
 export const ORDER_STATUS_OPTIONS: OrderStatus[] = [
   "pending",

@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { getErrorMessage } from "@/lib/api/client";
 import { adminApi, adminInventoryApi } from "@/lib/api/services";
-import type { LowStockVariant, OrderStats } from "@/lib/api/types";
+import type { AdminOrderSummary, LowStockVariant, OrderStats } from "@/lib/api/types";
 import { ORDER_STATUS_LABELS, ORDER_STATUS_OPTIONS } from "@/lib/constants";
 import { formatCurrency } from "@/lib/utils";
 import { useRequireAuth } from "@/hooks/use-require-auth";
@@ -20,6 +20,7 @@ export default function AdminDashboardPage() {
   const [lowStock, setLowStock] = useState<LowStockVariant[]>([]);
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
+  const [appliedRange, setAppliedRange] = useState<{ startDate?: string; endDate?: string }>({});
   const [isLoading, setIsLoading] = useState(true);
   const [isExporting, setIsExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -38,6 +39,7 @@ export default function AdminDashboardPage() {
       ]);
       setStats(statsRes);
       setLowStock(lowRes);
+      setAppliedRange({ startDate: range?.startDate || undefined, endDate: range?.endDate || undefined });
     } catch (loadError) {
       setError(getErrorMessage(loadError, "Không thể tải thống kê vận hành"));
     } finally {
@@ -70,13 +72,16 @@ export default function AdminDashboardPage() {
   };
 
   const handleExportCsv = async () => {
-    if (!auth.accessToken || !stats) return;
+    if (!auth.accessToken || !stats || isExporting || isLoading) return;
     setIsExporting(true);
+    setError(null);
     try {
-      const ordersRes = await adminApi.getOrders(auth.accessToken, {
-        page: 1,
-        limit: 200
-      });
+      const orders = new Map<string, AdminOrderSummary>();
+      for (let page = 1, lastPage = 1; page <= lastPage; page += 1) {
+        const response = await adminApi.getOrders(auth.accessToken, { ...appliedRange, page, limit: 50 });
+        if (page === 1) lastPage = response.meta.totalPages;
+        for (const order of response.data) orders.set(order.id, order);
+      }
 
       const escapeCsv = (val: unknown) => {
         const s = String(val ?? "");
@@ -99,7 +104,7 @@ export default function AdminDashboardPage() {
           .join(",")
       ];
 
-      for (const order of ordersRes.data) {
+      for (const order of orders.values()) {
         rows.push(
           [
             order.orderCode,
@@ -148,14 +153,14 @@ export default function AdminDashboardPage() {
   return (
     <div className="space-y-5">
       <SectionHeading
-        eyebrow="Admin"
-        title="Bảng điều khiển Vận hành & Báo cáo"
-        description="Theo dõi doanh thu, tỷ lệ hủy đơn, top SKU bán chạy và cảnh báo tồn kho theo thời gian thực."
+        title="Tổng quan vận hành"
+        description="Theo dõi doanh thu, đơn hàng, sản phẩm bán chạy và cảnh báo tồn kho."
         rightSlot={
           <Button
             size="sm"
             variant="secondary"
             loading={isExporting}
+            disabled={!stats || isLoading}
             onClick={() => void handleExportCsv()}
           >
             Xuất báo cáo CSV
@@ -165,28 +170,25 @@ export default function AdminDashboardPage() {
 
       {/* Date Range Filter Bar */}
       <Card className="p-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-semibold text-[#6e6e73]">Khoảng ngày:</span>
-          <Input
-            type="date"
-            value={startDate}
-            onChange={(e) => setStartDate(e.target.value)}
-            className="w-40"
-          />
-          <span className="text-xs text-[#86868b]">đến</span>
-          <Input
-            type="date"
-            value={endDate}
-            onChange={(e) => setEndDate(e.target.value)}
-            className="w-40"
-          />
-          <Button
-            size="sm"
-            onClick={() => void loadDashboard({ startDate, endDate })}
-          >
+        <form className="grid min-w-0 grid-cols-2 items-end gap-2 sm:flex sm:flex-wrap"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void loadDashboard({ startDate, endDate });
+          }}>
+          <label className="grid min-w-0 gap-1 text-xs font-semibold text-slate">
+            Từ ngày
+            <Input type="date" value={startDate} max={endDate || undefined}
+              onChange={(event) => setStartDate(event.target.value)} className="sm:!w-36" />
+          </label>
+          <label className="grid min-w-0 gap-1 text-xs font-semibold text-slate">
+            Đến ngày
+            <Input type="date" value={endDate} min={startDate || undefined}
+              onChange={(event) => setEndDate(event.target.value)} className="sm:!w-36" />
+          </label>
+          <Button type="submit" loading={isLoading} className="col-span-2 min-h-11">
             Áp dụng
           </Button>
-        </div>
+        </form>
         <div className="flex items-center gap-1.5">
           <Button size="sm" variant="ghost" onClick={() => applyPresetDays(30)}>
             30 ngày
@@ -207,7 +209,7 @@ export default function AdminDashboardPage() {
       {stats && (
         <>
           {/* KPI Grid */}
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-[minmax(0,1.35fr)_repeat(3,minmax(0,1fr))]">
             <MetricCard
               label="Doanh thu hoàn tất"
               value={formatCurrency(stats.totalRevenue)}
@@ -217,7 +219,7 @@ export default function AdminDashboardPage() {
             <MetricCard
               label="Tổng đơn hàng"
               value={stats.totalOrders.toString()}
-              hint={`Giá trị TB: ${formatCurrency(stats.averageOrderValue ?? 0)}`}
+              hint={`Trung bình ${formatCurrency(stats.averageOrderValue ?? 0)}/đơn`}
             />
             <MetricCard
               label="Tỷ lệ hủy đơn"
@@ -227,11 +229,11 @@ export default function AdminDashboardPage() {
             <MetricCard
               label="SKU cần nhập kho"
               value={String(stats.lowStockCount ?? lowStock.length)}
-              hint={`${stats.outOfStockCount ?? 0} SKU đang hết hàng (stock = 0)`}
+              hint={`${stats.outOfStockCount ?? 0} SKU đang hết hàng`}
             />
           </div>
 
-          <div className="grid gap-4 xl:grid-cols-2">
+          <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-2">
             {/* Orders by Status */}
             <Card className="space-y-3">
               <p className="text-xs font-bold uppercase tracking-[0.17em] text-slate">
@@ -280,7 +282,7 @@ export default function AdminDashboardPage() {
                         </div>
                         <div className="h-2 overflow-hidden rounded-full bg-mist">
                           <div
-                            className="h-full rounded-full bg-[#0071e3]"
+                            className="h-full rounded-full bg-moss"
                             style={{ width: `${ratio}%` }}
                           />
                         </div>
@@ -292,7 +294,7 @@ export default function AdminDashboardPage() {
             </Card>
           </div>
 
-          <div className="grid gap-4 xl:grid-cols-2">
+          <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-2">
             {/* Top Selling Products / SKUs */}
             <Card className="space-y-3">
               <p className="text-xs font-bold uppercase tracking-[0.17em] text-slate">
@@ -305,17 +307,17 @@ export default function AdminDashboardPage() {
                   {stats.topProducts.map((item, idx) => (
                     <div
                       key={`${item.sku}-${idx}`}
-                      className="flex items-center justify-between gap-3 rounded-xl border border-black/[0.06] bg-[#fbfbfd] p-3 text-xs"
+                      className="flex items-center justify-between gap-3 rounded-xl border border-mist bg-panel p-3 text-xs"
                     >
                       <div className="min-w-0">
-                        <p className="font-bold text-[#1d1d1f] truncate">
+                        <p className="font-bold text-ink truncate">
                           #{idx + 1} · {item.productName}
                         </p>
-                        <p className="font-mono text-[11px] text-[#86868b]">
+                        <p className="font-mono text-[11px] text-slate">
                           {item.sku} · Đã bán {item.unitsSold}
                         </p>
                       </div>
-                      <span className="font-bold text-[#1d1d1f] [font-variant-numeric:tabular-nums] shrink-0">
+                      <span className="font-bold text-ink [font-variant-numeric:tabular-nums] shrink-0">
                         {formatCurrency(item.revenue)}
                       </span>
                     </div>
@@ -332,7 +334,7 @@ export default function AdminDashboardPage() {
                 </p>
                 <Link
                   href="/admin/inventory"
-                  className="text-xs font-semibold text-[#0071e3] hover:underline"
+                  className="text-xs font-semibold text-moss hover:underline"
                 >
                   Quản lý kho →
                 </Link>
@@ -346,13 +348,13 @@ export default function AdminDashboardPage() {
                   {lowStock.slice(0, 6).map((v) => (
                     <div
                       key={v.id}
-                      className="flex items-center justify-between gap-3 rounded-xl border border-black/[0.06] bg-[#fbfbfd] p-3 text-xs"
+                      className="flex items-center justify-between gap-3 rounded-xl border border-mist bg-panel p-3 text-xs"
                     >
                       <div className="min-w-0">
-                        <p className="font-bold text-[#1d1d1f] truncate">
+                        <p className="font-bold text-ink truncate">
                           {v.product?.name ?? "Sản phẩm"}
                         </p>
-                        <p className="font-mono text-[11px] text-[#86868b] truncate">
+                        <p className="font-mono text-[11px] text-slate truncate">
                           {v.sku} · {v.optionValues.map((o) => o.value).join(" / ")}
                         </p>
                       </div>

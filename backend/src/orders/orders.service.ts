@@ -902,13 +902,21 @@ export class OrdersService {
    * - Pagination, filter by status, search
    */
   async getAllOrders(query: GetAdminOrdersDto): Promise<any> {
-    const { page = 1, limit = 10, orderStatus, search } = query;
+    const { page = 1, limit = 10, orderStatus, search, startDate, endDate } = query;
 
     const qb = this.orderRepository
       .createQueryBuilder('order')
       .leftJoin('order.user', 'user')
       .addSelect(['user.id', 'user.fullName', 'user.email'])
-      .orderBy('order.createdAt', 'DESC');
+      .orderBy('order.createdAt', 'DESC')
+      .addOrderBy('order.id', 'DESC');
+
+    if (startDate) {
+      qb.andWhere('order.createdAt >= :startBound', { startBound: `${startDate} 00:00:00` });
+    }
+    if (endDate) {
+      qb.andWhere('order.createdAt <= :endBound', { endBound: `${endDate} 23:59:59` });
+    }
 
     // Filter by status
     if (orderStatus) {

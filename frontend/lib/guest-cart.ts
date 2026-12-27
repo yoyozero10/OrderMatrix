@@ -98,12 +98,6 @@ export function removeGuestCartItem(itemId: string): GuestCartItem[] {
   return next;
 }
 
-export function clearGuestCart() {
-  if (typeof window === "undefined") return;
-  window.localStorage.removeItem(GUEST_CART_KEY);
-  notifyCartUpdated();
-}
-
 export function guestItemsToCart(items: GuestCartItem[]): Cart {
   const mapped: CartItem[] = items.map((item) => ({
     id: item.id,
@@ -138,24 +132,28 @@ export function guestItemsToCart(items: GuestCartItem[]): Cart {
 /**
  * Tự động gộp toàn bộ sản phẩm từ Guest Cart (localStorage) vào giỏ hàng DB ngay khi user đăng nhập
  */
-export async function mergeGuestCartToServer(accessToken: string): Promise<number> {
-  const guestItems = getGuestCartItems();
-  if (guestItems.length === 0) return 0;
-
-  let mergedCount = 0;
-  for (const item of guestItems) {
-    try {
-      await cartApi.addItem(accessToken, {
-        variantId: item.variantId,
-        productId: item.productId,
-        quantity: item.quantity
-      });
-      mergedCount += 1;
-    } catch {
-      // Skip items that are no longer active or out of stock
+export async function mergeGuestCartToServer(accessToken: string): Promise<Record<string, string>> {
+  const merge = async () => {
+    const merged: Record<string, string> = Object.create(null);
+    for (const item of getGuestCartItems()) {
+      try {
+        const cart = await cartApi.addItem(accessToken, {
+          variantId: item.variantId,
+          quantity: item.quantity
+        });
+        const added = cart.items.find((row) => row.variant?.id === item.variantId);
+        if (added) merged[item.variantId] = added.id;
+        // Keep quantities added in another tab while the request was in flight.
+        saveGuestCartItems(getGuestCartItems().flatMap((row) => {
+          if (row.id !== item.id) return [row];
+          const remaining = row.quantity - item.quantity;
+          return remaining > 0 ? [{ ...row, quantity: remaining }] : [];
+        }));
+      } catch {
+        // Retain rejected rows so the shopper can adjust or retry them.
+      }
     }
-  }
-
-  clearGuestCart();
-  return mergedCount;
+    return merged;
+  };
+  return navigator.locks ? navigator.locks.request(GUEST_CART_KEY, merge) : merge();
 }

@@ -147,16 +147,15 @@ export default function AdminOptionsPage() {
   return (
     <div className="space-y-5">
       <SectionHeading
-        eyebrow="Admin"
         title="Quản lý Thuộc tính (Option Types & Values)"
         description="Chuẩn hóa danh mục màu sắc, dung lượng, RAM, SSD dùng chung cho toàn bộ ma trận biến thể SKU."
       />
 
       {error ? (
-        <Card className="border-rose-200 bg-rose-50 py-3 text-sm text-rose-700">{error}</Card>
+        <Card role="alert" className="border-rose-200 bg-rose-50 py-3 text-sm text-rose-700">{error}</Card>
       ) : null}
       {notice ? (
-        <Card className="border-emerald-200 bg-emerald-50 py-3 text-sm text-emerald-700">
+        <Card role="status" className="border-emerald-200 bg-emerald-50 py-3 text-sm text-emerald-700">
           {notice}
         </Card>
       ) : null}
@@ -168,12 +167,14 @@ export default function AdminOptionsPage() {
         </p>
         <form className="grid gap-2.5 sm:grid-cols-[1fr_140px_auto]" onSubmit={handleSaveType}>
           <Input
+            aria-label="Tên nhóm thuộc tính"
             required
             placeholder="Tên nhóm thuộc tính (VD: Màu sắc, Dung lượng, Chip...)"
             value={typeForm.name}
             onChange={(e) => setTypeForm((prev) => ({ ...prev, name: e.target.value }))}
           />
           <Input
+            aria-label="Thứ tự hiển thị"
             type="number"
             min={0}
             placeholder="Thứ tự"
@@ -208,11 +209,11 @@ export default function AdminOptionsPage() {
             const draft = getDraft(ot);
             return (
               <Card key={ot.id} className="p-5 space-y-4">
-                <div className="flex items-center justify-between gap-2 border-b border-black/[0.06] pb-3">
+                <div className="flex items-center justify-between gap-2 border-b border-mist pb-3">
                   <div>
-                    <h3 className="text-sm font-bold text-[#1d1d1f]">
+                    <h3 className="text-sm font-bold text-ink">
                       {ot.name}{" "}
-                      <span className="text-xs font-normal text-[#86868b]">
+                      <span className="text-xs font-normal text-slate">
                         (#{ot.displayOrder} · {ot.values?.length ?? 0} giá trị)
                       </span>
                     </h3>
@@ -245,12 +246,12 @@ export default function AdminOptionsPage() {
                 {/* Existing Values */}
                 <div className="flex flex-wrap gap-2">
                   {(ot.values ?? []).length === 0 ? (
-                    <span className="text-xs text-[#86868b]">Chưa có giá trị nào.</span>
+                    <span className="text-xs text-slate">Chưa có giá trị nào.</span>
                   ) : (
                     ot.values.map((val) => (
                       <span
                         key={val.id}
-                        className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.08] bg-[#fbfbfd] pl-3 pr-2 py-1 text-xs font-medium text-[#1d1d1f]"
+                        className="inline-flex items-center gap-1.5 rounded-full border border-mist bg-panel pl-3 pr-2 py-1 text-xs font-medium text-ink"
                       >
                         {val.colorCode && (
                           <span
@@ -264,7 +265,7 @@ export default function AdminOptionsPage() {
                           aria-label={`Xóa ${val.value}`}
                           disabled={busyKey === `del-val-${val.id}`}
                           onClick={() => void handleDeleteValue(ot.id, val.id, val.value)}
-                          className="ml-0.5 text-[#86868b] hover:text-[#ff3b30] px-1"
+                          className="ml-0.5 text-slate hover:text-danger px-1"
                         >
                           ×
                         </button>
@@ -274,9 +275,10 @@ export default function AdminOptionsPage() {
                 </div>
 
                 {/* Add Value Row */}
-                <div className="pt-2 border-t border-black/[0.06] space-y-2">
+                <div className="pt-2 border-t border-mist space-y-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <Input
+                      aria-label="Giá trị thuộc tính mới"
                       className="flex-1 min-w-[160px]"
                       placeholder={`Thêm giá trị mới cho ${ot.name}...`}
                       value={draft.value}
@@ -287,7 +289,7 @@ export default function AdminOptionsPage() {
                         }))
                       }
                     />
-                    <label className="flex items-center gap-1.5 text-xs text-[#6e6e73] cursor-pointer">
+                    <label className="flex items-center gap-1.5 text-xs text-slate cursor-pointer">
                       <input
                         type="checkbox"
                         checked={draft.useColor}
@@ -303,6 +305,7 @@ export default function AdminOptionsPage() {
                     {draft.useColor && (
                       <input
                         type="color"
+                        aria-label={"Màu cho " + ot.name}
                         value={draft.colorCode}
                         onChange={(e) =>
                           setValueDrafts((prev) => ({

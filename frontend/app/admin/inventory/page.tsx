@@ -112,16 +112,15 @@ export default function AdminInventoryPage() {
   return (
     <div className="space-y-6">
       <SectionHeading
-        eyebrow="Admin"
         title="Kho hàng & Nhật ký tồn kho (Inventory Audit)"
         description="Theo dõi cảnh báo SKU sắp hết hàng (stock ≤ 5), nhập kho nhanh và tra cứu lịch sử mọi biến động kho."
       />
 
       {error ? (
-        <Card className="border-rose-200 bg-rose-50 py-3 text-sm text-rose-700">{error}</Card>
+        <Card role="alert" className="border-rose-200 bg-rose-50 py-3 text-sm text-rose-700">{error}</Card>
       ) : null}
       {notice ? (
-        <Card className="border-emerald-200 bg-emerald-50 py-3 text-sm text-emerald-700">
+        <Card role="status" className="border-emerald-200 bg-emerald-50 py-3 text-sm text-emerald-700">
           {notice}
         </Card>
       ) : null}
@@ -152,14 +151,14 @@ export default function AdminInventoryPage() {
               return (
                 <div
                   key={v.id}
-                  className="flex flex-col gap-3 rounded-xl border border-black/[0.08] bg-[#fbfbfd] p-3.5 lg:flex-row lg:items-center lg:justify-between"
+                  className="flex flex-col gap-3 rounded-xl border border-mist bg-panel p-3.5 lg:flex-row lg:items-center lg:justify-between"
                 >
                   <div className="space-y-0.5">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-bold text-[#1d1d1f]">
+                      <span className="text-sm font-bold text-ink">
                         {v.product?.name ?? "Sản phẩm"}
                       </span>
-                      <span className="font-mono text-[11px] text-[#6e6e73]">{v.sku}</span>
+                      <span className="font-mono text-[11px] text-slate">{v.sku}</span>
                       <span
                         className={cn(
                           "rounded-full px-2 py-0.5 text-[10.5px] font-bold",
@@ -171,7 +170,7 @@ export default function AdminInventoryPage() {
                         {v.stock === 0 ? "Hết hàng (0)" : `Còn ${v.stock}`}
                       </span>
                     </div>
-                    <p className="text-xs text-[#6e6e73]">
+                    <p className="text-xs text-slate">
                       {v.optionValues.map((ov) => ov.value).join(" · ")} ·{" "}
                       {formatCurrency(v.price)}
                     </p>
@@ -179,6 +178,7 @@ export default function AdminInventoryPage() {
 
                   <div className="flex flex-wrap items-center gap-2">
                     <Input
+                      aria-label={"Số lượng nhập cho " + v.sku}
                       type="number"
                       className="w-20"
                       value={draft.qty}
@@ -190,6 +190,7 @@ export default function AdminInventoryPage() {
                       }
                     />
                     <Input
+                      aria-label={"Ghi chú nhập cho " + v.sku}
                       className="w-44"
                       placeholder="Ghi chú nhập kho..."
                       value={draft.note}
@@ -203,8 +204,9 @@ export default function AdminInventoryPage() {
                     <Button
                       size="sm"
                       loading={busyVariantId === v.id}
+                      disabled={Boolean(busyVariantId) || !Number.isSafeInteger(Number(draft.qty)) || Number(draft.qty) < 1}
                       onClick={() =>
-                        void handleAdjust(v.id, Number(draft.qty) || 10, draft.note)
+                        void handleAdjust(v.id, Number(draft.qty), draft.note)
                       }
                     >
                       Nhập kho
@@ -225,12 +227,14 @@ export default function AdminInventoryPage() {
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <Input
+              aria-label="Tìm nhật ký kho"
               className="w-56"
               placeholder="Tìm SKU, tên SP hoặc mã đơn..."
               value={skuSearch}
               onChange={(e) => setSkuSearch(e.target.value)}
             />
             <Select
+              aria-label="Loại biến động kho"
               className="w-48"
               value={changeTypeFilter}
               onChange={(e) => setChangeTypeFilter(e.target.value)}
@@ -266,7 +270,7 @@ export default function AdminInventoryPage() {
               return (
                 <div
                   key={log.id}
-                  className="flex flex-col gap-2 rounded-xl border border-black/[0.06] bg-white p-3 sm:flex-row sm:items-center sm:justify-between"
+                  className="flex flex-col gap-2 rounded-xl border border-mist bg-white p-3 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div className="space-y-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
@@ -278,19 +282,19 @@ export default function AdminInventoryPage() {
                       >
                         {metaBadge.label}
                       </span>
-                      <span className="text-xs font-bold text-[#1d1d1f]">
+                      <span className="text-xs font-bold text-ink">
                         {log.productNameSnapshot}
                       </span>
-                      <span className="font-mono text-[11px] text-[#6e6e73]">
+                      <span className="font-mono text-[11px] text-slate">
                         {log.skuSnapshot}
                       </span>
                       {log.referenceCode && (
-                        <span className="font-mono text-[11px] font-semibold text-[#0071e3]">
+                        <span className="font-mono text-[11px] font-semibold text-moss">
                           #{log.referenceCode}
                         </span>
                       )}
                     </div>
-                    <p className="text-[11px] text-[#6e6e73]">
+                    <p className="text-[11px] text-slate">
                       {log.note || "Biến động tồn kho"} ·{" "}
                       {log.actor?.fullName ? `Bởi ${log.actor.fullName} · ` : ""}
                       {formatDate(log.createdAt)}
@@ -306,7 +310,7 @@ export default function AdminInventoryPage() {
                     >
                       {isPositive ? `+${log.quantityDelta}` : log.quantityDelta}
                     </span>
-                    <span className="rounded-lg bg-black/[0.04] px-2.5 py-1 font-mono text-[11px] text-[#1d1d1f]">
+                    <span className="rounded-lg bg-black/[0.04] px-2.5 py-1 font-mono text-[11px] text-ink">
                       {log.previousStock} → <strong>{log.newStock}</strong>
                     </span>
                   </div>
@@ -317,7 +321,7 @@ export default function AdminInventoryPage() {
         )}
 
         {meta && meta.totalPages > 1 && (
-          <div className="flex items-center justify-between pt-2 border-t border-black/[0.06]">
+          <div className="flex items-center justify-between pt-2 border-t border-mist">
             <Button
               size="sm"
               variant="ghost"

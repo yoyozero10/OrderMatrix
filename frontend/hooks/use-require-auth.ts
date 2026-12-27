@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/providers/auth-provider";
+import { loginHref } from "@/lib/auth-navigation";
 
 type Options = {
   adminOnly?: boolean;
@@ -10,7 +11,8 @@ type Options = {
 };
 
 export function useRequireAuth(options: Options = {}) {
-  const { adminOnly = false, redirectTo = "/login" } = options;
+  const { adminOnly = false, redirectTo } = options;
+  const pathname = usePathname();
   const router = useRouter();
   const auth = useAuth();
 
@@ -20,14 +22,14 @@ export function useRequireAuth(options: Options = {}) {
     }
 
     if (!auth.isAuthenticated) {
-      router.replace(redirectTo);
+      router.replace(redirectTo ?? loginHref(pathname));
       return;
     }
 
     if (adminOnly && !auth.isAdmin) {
       router.replace("/");
     }
-  }, [adminOnly, auth.isAdmin, auth.isAuthenticated, auth.isReady, redirectTo, router]);
+  }, [adminOnly, auth.isAdmin, auth.isAuthenticated, auth.isReady, pathname, redirectTo, router]);
 
   return auth;
 }

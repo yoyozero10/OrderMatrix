@@ -1,6 +1,10 @@
-import { IsOptional, IsString, IsEnum, IsInt, Min, Max } from 'class-validator';
+import { IsOptional, IsIn, IsInt, Min, Max } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiPropertyOptional } from '@nestjs/swagger';
+
+export const FILTERABLE_ORDER_STATUSES = [
+  'pending', 'processing', 'shipping', 'completed', 'return_requested', 'refunded', 'cancelled',
+];
 
 export class GetOrdersDto {
   @ApiPropertyOptional({ example: 1, description: 'Trang hiện tại', minimum: 1 })
@@ -20,13 +24,10 @@ export class GetOrdersDto {
 
   @ApiPropertyOptional({
     example: 'pending',
-    enum: ['pending', 'processing', 'shipping', 'completed', 'cancelled'],
+    enum: FILTERABLE_ORDER_STATUSES,
     description: 'Lọc theo trạng thái đơn hàng',
   })
   @IsOptional()
-  @IsEnum(['pending', 'processing', 'shipping', 'completed', 'cancelled'], {
-    message:
-      'orderStatus phải là: pending, processing, shipping, completed, cancelled',
-  })
+  @IsIn(FILTERABLE_ORDER_STATUSES)
   orderStatus?: string;
 }

@@ -39,7 +39,7 @@ export default function AdminUsersPage() {
       setUsers(response.data);
       setMeta(response.meta);
     } catch (loadError) {
-      setError(getErrorMessage(loadError, "Could not load users"));
+      setError(getErrorMessage(loadError, "Chưa tải được người dùng"));
     } finally {
       setIsLoading(false);
     }
@@ -60,10 +60,11 @@ export default function AdminUsersPage() {
     setBusyUserId(userId);
     setError(null);
     try {
-      await adminApi.updateUserRole(auth.accessToken, userId, role);
-      await fetchUsers(meta?.page || 1);
+      const saved = await adminApi.updateUserRole(auth.accessToken, userId, role);
+      setUsers((previous) => previous.map((user) => user.id === userId ? { ...user, role: saved.role } : user));
+      setSelectedUser((previous) => previous?.id === userId ? { ...previous, role: saved.role } : previous);
     } catch (updateError) {
-      setError(getErrorMessage(updateError, "Could not update role"));
+      setError(getErrorMessage(updateError, "Chưa cập nhật được vai trò"));
     } finally {
       setBusyUserId(null);
     }
@@ -76,10 +77,11 @@ export default function AdminUsersPage() {
     setBusyUserId(userId);
     setError(null);
     try {
-      await adminApi.updateUserStatus(auth.accessToken, userId, status);
-      await fetchUsers(meta?.page || 1);
+      const saved = await adminApi.updateUserStatus(auth.accessToken, userId, status);
+      setUsers((previous) => previous.map((user) => user.id === userId ? { ...user, status: saved.status } : user));
+      setSelectedUser((previous) => previous?.id === userId ? { ...previous, status: saved.status } : previous);
     } catch (updateError) {
-      setError(getErrorMessage(updateError, "Could not update status"));
+      setError(getErrorMessage(updateError, "Chưa cập nhật được trạng thái"));
     } finally {
       setBusyUserId(null);
     }
@@ -93,47 +95,48 @@ export default function AdminUsersPage() {
       const response = await adminApi.getUserById(auth.accessToken, userId);
       setSelectedUser(response);
     } catch (detailError) {
-      setError(getErrorMessage(detailError, "Could not load user detail"));
+      setError(getErrorMessage(detailError, "Chưa tải được chi tiết tài khoản"));
     }
   };
 
   return (
     <div className="space-y-5">
       <SectionHeading
-        eyebrow="Admin"
-        title="Users Management"
-        description="Review account activity and update status/roles."
+        title="Quản lý người dùng"
+        description="Xem hoạt động tài khoản, cập nhật vai trò và trạng thái."
       />
 
       <Card className="flex flex-col gap-2 md:flex-row">
         <Input
-          placeholder="Search by name or email..."
+          aria-label="Tìm theo tên hoặc email"
+          placeholder="Tìm theo tên hoặc email…"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />
         <div className="w-full md:w-52">
           <Select
+            aria-label="Lọc theo vai trò"
             value={roleFilter}
             onChange={(event) => setRoleFilter(event.target.value as UserRole | "")}
           >
-            <option value="">All roles</option>
-            <option value="customer">customer</option>
-            <option value="admin">admin</option>
+            <option value="">Tất cả vai trò</option>
+            <option value="customer">Khách hàng</option>
+            <option value="admin">Quản trị viên</option>
           </Select>
         </div>
         <Button variant="ghost" onClick={() => void fetchUsers(1)}>
-          Apply
+          Lọc
         </Button>
       </Card>
 
-      {error ? <Card className="border-rose-200 bg-rose-50 py-3 text-sm text-rose-700">{error}</Card> : null}
+      {error ? <Card role="alert" className="border-rose-200 bg-rose-50 py-3 text-sm text-rose-700">{error}</Card> : null}
 
       <div className="grid gap-5 xl:grid-cols-[1fr_340px]">
         <Card className="space-y-3">
           {isLoading ? (
-            <p className="text-sm text-slate">Loading users...</p>
+            <p className="text-sm text-slate">Đang tải người dùng…</p>
           ) : users.length === 0 ? (
-            <p className="text-sm text-slate">No users found.</p>
+            <p className="text-sm text-slate">Không tìm thấy người dùng.</p>
           ) : (
             users.map((user) => (
               <div
@@ -144,31 +147,33 @@ export default function AdminUsersPage() {
                   <p className="font-semibold text-ink">{user.fullName}</p>
                   <p className="text-xs text-slate">{user.email}</p>
                   <p className="text-xs text-slate">
-                    Orders: {user.orderCount} | Spent: {formatCurrency(user.totalSpent)}
+                    Số đơn {user.orderCount} | Chi tiêu {formatCurrency(user.totalSpent)}
                   </p>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
                   <Select
+                    aria-label={`Vai trò của ${user.fullName}`}
                     className="w-32"
-                    defaultValue={user.role}
-                    disabled={busyUserId === user.id}
+                    value={user.role}
+                    disabled={Boolean(busyUserId)}
                     onChange={(event) => void updateRole(user.id, event.target.value as UserRole)}
                   >
-                    <option value="customer">customer</option>
-                    <option value="admin">admin</option>
+                    <option value="customer">Khách hàng</option>
+                    <option value="admin">Quản trị viên</option>
                   </Select>
                   <Select
+                    aria-label={`Trạng thái của ${user.fullName}`}
                     className="w-32"
-                    defaultValue={user.status}
-                    disabled={busyUserId === user.id}
+                    value={user.status}
+                    disabled={Boolean(busyUserId)}
                     onChange={(event) => void updateStatus(user.id, event.target.value as UserStatus)}
                   >
-                    <option value="active">active</option>
-                    <option value="inactive">inactive</option>
+                    <option value="active">Đang hoạt động</option>
+                    <option value="inactive">Đã khóa</option>
                   </Select>
                   <Button size="sm" variant="ghost" onClick={() => void showUserDetail(user.id)}>
-                    Detail
+                    Chi tiết
                   </Button>
                 </div>
               </div>
@@ -177,28 +182,28 @@ export default function AdminUsersPage() {
         </Card>
 
         <Card className="space-y-3">
-          <p className="text-xs font-bold uppercase tracking-[0.17em] text-slate">User Detail</p>
+          <p className="text-xs font-bold uppercase tracking-[0.17em] text-slate">Chi tiết tài khoản</p>
           {selectedUser ? (
             <div className="space-y-2 text-sm">
               <p className="font-semibold text-ink">{selectedUser.fullName}</p>
               <p className="text-slate">{selectedUser.email}</p>
-              <p className="text-slate">Phone: {selectedUser.phone || "N/A"}</p>
+              <p className="text-slate">Điện thoại {selectedUser.phone || "Chưa cập nhật"}</p>
               <p className="text-slate">
-                Joined: <span className="text-ink">{formatDate(selectedUser.createdAt)}</span>
+                Ngày tham gia <span className="text-ink">{formatDate(selectedUser.createdAt)}</span>
               </p>
               <div className="rounded-xl border border-slate/20 bg-cloud p-3">
-                <p className="text-xs font-bold uppercase tracking-[0.16em] text-slate">Order history</p>
-                <p className="text-slate">Total orders: {selectedUser.orderHistory.totalOrders}</p>
+                <p className="text-xs font-bold uppercase tracking-[0.16em] text-slate">Lịch sử đơn hàng</p>
+                <p className="text-slate">Tổng đơn {selectedUser.orderHistory.totalOrders}</p>
                 <p className="text-slate">
-                  Total spent: {formatCurrency(selectedUser.orderHistory.totalSpent)}
+                  Tổng chi tiêu {formatCurrency(selectedUser.orderHistory.totalSpent)}
                 </p>
                 <p className="text-slate">
-                  Completed revenue: {formatCurrency(selectedUser.orderHistory.completedRevenue)}
+                  Doanh thu từ đơn hoàn tất {formatCurrency(selectedUser.orderHistory.completedRevenue)}
                 </p>
               </div>
             </div>
           ) : (
-            <p className="text-sm text-slate">Choose a user to see details.</p>
+            <p className="text-sm text-slate">Chọn một người dùng để xem chi tiết.</p>
           )}
         </Card>
       </div>
@@ -206,17 +211,17 @@ export default function AdminUsersPage() {
       {meta && meta.totalPages > 1 ? (
         <div className="flex items-center justify-between rounded-xl2 border border-slate/20 bg-cloud p-3">
           <Button variant="ghost" disabled={meta.page <= 1} onClick={() => void fetchUsers(meta.page - 1)}>
-            Previous
+            Trang trước
           </Button>
           <p className="text-sm font-semibold text-slate">
-            Page {meta.page} / {meta.totalPages}
+            Trang {meta.page} / {meta.totalPages}
           </p>
           <Button
             variant="ghost"
             disabled={meta.page >= meta.totalPages}
             onClick={() => void fetchUsers(meta.page + 1)}
           >
-            Next
+            Trang sau
           </Button>
         </div>
       ) : null}

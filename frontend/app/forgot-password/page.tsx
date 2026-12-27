@@ -1,15 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { AuthLayout } from "@/components/layout/auth-layout";
 import { Input } from "@/components/ui/input";
-import { SectionHeading } from "@/components/ui/section-heading";
 import { authApi } from "@/lib/api/services";
 import { getErrorMessage } from "@/lib/api/client";
+import { authPageHref, safeAuthDestination } from "@/lib/auth-navigation";
 
-export default function ForgotPasswordPage() {
+function ForgotPasswordForm() {
+  const next = safeAuthDestination(useSearchParams().get("next"));
   const [email, setEmail] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -37,20 +39,14 @@ export default function ForgotPasswordPage() {
   };
 
   return (
-    <div className="mx-auto max-w-lg">
-      <Card className="space-y-6">
-        <SectionHeading
-          eyebrow="Khôi phục tài khoản"
-          title="Quên mật khẩu"
-          description="Nhập email tài khoản của bạn để nhận liên kết đặt lại mật khẩu (hiệu lực 15 phút)."
-        />
+    <>
 
         <form className="space-y-4" onSubmit={handleSubmit}>
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold uppercase tracking-[0.14em] text-slate">
-              Email đăng ký
-            </label>
+            <label htmlFor="recovery-email">Email đăng ký</label>
             <Input
+              id="recovery-email"
+              autoComplete="email"
               type="email"
               required
               placeholder="user@example.com"
@@ -59,9 +55,9 @@ export default function ForgotPasswordPage() {
             />
           </div>
 
-          {error && <p className="text-sm font-semibold text-rose-700">{error}</p>}
+          {error && <p role="alert" className="text-sm font-semibold text-rose-700">{error}</p>}
           {message && (
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs text-emerald-800 space-y-2">
+            <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs text-emerald-800 space-y-2">
               <p className="font-semibold">{message}</p>
               {devResetToken && (
                 <div className="pt-1 border-t border-emerald-200/80 space-y-1.5">
@@ -69,8 +65,8 @@ export default function ForgotPasswordPage() {
                     Chế độ phát triển (chưa gắn SMTP): bấm trực tiếp link bên dưới để đặt lại mật khẩu.
                   </p>
                   <Link
-                    href={`/reset-password?token=${encodeURIComponent(devResetToken)}`}
-                    className="inline-block rounded-full bg-[#0071e3] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#0077ed]"
+                    href={authPageHref("/reset-password", next, new URLSearchParams({ token: devResetToken }))}
+                    className="inline-block rounded-full bg-moss px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-moss-strong"
                   >
                     Mở trang đặt lại mật khẩu →
                   </Link>
@@ -79,18 +75,27 @@ export default function ForgotPasswordPage() {
             </div>
           )}
 
-          <Button type="submit" loading={isSubmitting} className="w-full">
+          <Button type="submit" size="lg" loading={isSubmitting} className="w-full">
             Gửi yêu cầu đặt lại mật khẩu
           </Button>
         </form>
 
         <p className="text-sm text-slate">
           Đã nhớ lại mật khẩu?{" "}
-          <Link href="/login" className="font-semibold text-ink underline">
+          <Link href={authPageHref("/login", next)} className="font-semibold text-ink underline">
             Quay lại đăng nhập
           </Link>
         </p>
-      </Card>
-    </div>
+    </>
+  );
+}
+
+export default function ForgotPasswordPage() {
+  return (
+    <AuthLayout title="Quên mật khẩu" description="Nhập email tài khoản để nhận liên kết đặt lại mật khẩu. Liên kết có hiệu lực trong 15 phút.">
+      <Suspense fallback={<p role="status">Đang tải biểu mẫu…</p>}>
+        <ForgotPasswordForm />
+      </Suspense>
+    </AuthLayout>
   );
 }

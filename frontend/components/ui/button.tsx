@@ -1,5 +1,6 @@
 import { forwardRef } from "react";
-import type { ButtonHTMLAttributes } from "react";
+import type { ButtonHTMLAttributes, ComponentProps } from "react";
+import Link from "next/link";
 import { cn } from "@/lib/utils";
 
 type Variant = "primary" | "secondary" | "ghost" | "danger";
@@ -13,20 +14,22 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const variantClass: Record<Variant, string> = {
   primary:
-    "bg-[#0071e3] text-white border border-transparent hover:bg-[#0077ed] active:scale-[0.98]",
+    "border-transparent bg-moss text-white hover:bg-moss-strong",
   secondary:
-    "bg-white text-[#1d1d1f] border border-black/[0.08] hover:bg-black/[0.03] active:scale-[0.98] shadow-sm",
+    "border-mist bg-cloud text-ink hover:border-moss/40 hover:bg-canvas",
   ghost:
-    "bg-transparent text-[#1d1d1f] border border-transparent hover:bg-black/[0.04] active:scale-[0.98]",
+    "border-transparent bg-transparent text-ink hover:bg-mist/40",
   danger:
-    "bg-[#ff3b30] text-white border border-transparent hover:bg-[#e0342a] active:scale-[0.98]"
+    "border-transparent bg-danger text-white hover:bg-danger-strong"
 };
 
 const sizeClass: Record<Size, string> = {
-  sm: "h-8 px-3.5 text-xs rounded-full",
-  md: "h-10 px-4 text-sm rounded-full",
-  lg: "h-11 px-5 text-sm font-medium rounded-full"
+  sm: "min-h-9 px-3.5 py-1.5 text-xs",
+  md: "min-h-10 px-4 py-2 text-sm",
+  lg: "min-h-12 px-5 py-2 text-sm"
 };
+
+const baseClass = "inline-flex items-center justify-center gap-2 rounded-lg border text-center font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-55";
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant = "primary", size = "md", loading, disabled, children, ...props }, ref) => {
@@ -34,18 +37,20 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       <button
         ref={ref}
         disabled={disabled || loading}
-        className={cn(
-          "inline-flex items-center justify-center gap-2 font-medium transition duration-150 disabled:cursor-not-allowed disabled:opacity-50",
-          variantClass[variant],
-          sizeClass[size],
-          className
-        )}
+        aria-busy={loading || undefined}
+        className={cn(baseClass, variantClass[variant], sizeClass[size], className)}
         {...props}
       >
-        {loading ? "Đang xử lý..." : children}
+        {loading ? <><span className="control-spinner" aria-hidden="true" />Đang xử lý…</> : children}
       </button>
     );
   }
 );
 
 Button.displayName = "Button";
+
+type ButtonLinkProps = ComponentProps<typeof Link> & { variant?: Variant; size?: Size };
+
+export function ButtonLink({ variant = "primary", size = "md", className, ...props }: ButtonLinkProps) {
+  return <Link className={cn(baseClass, variantClass[variant], sizeClass[size], className)} {...props} />;
+}

@@ -18,13 +18,13 @@ const config: Config = {
         cloud: "rgb(var(--color-cloud) / <alpha-value>)",
         slate: "rgb(var(--color-slate) / <alpha-value>)",
         mist: "rgb(var(--color-mist) / <alpha-value>)",
-        apple: {
-          bg: "#f5f5f7",
-          text: "#1d1d1f",
-          blue: "#0071e3",
-          hairline: "rgba(0, 0, 0, 0.08)",
-          live: "#30d158"
-        }
+        panel: "rgb(var(--color-panel) / <alpha-value>)",
+        wash: "rgb(var(--color-wash) / <alpha-value>)",
+        success: "rgb(var(--color-success) / <alpha-value>)",
+        danger: "rgb(var(--color-danger) / <alpha-value>)",
+        "moss-strong": "rgb(var(--color-moss-strong) / <alpha-value>)",
+        "danger-strong": "rgb(var(--color-danger-strong) / <alpha-value>)",
+        lime: "rgb(var(--color-lime) / <alpha-value>)"
       },
       boxShadow: {
         card: "0 16px 45px -24px rgba(31, 42, 55, 0.45)",

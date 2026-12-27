@@ -17,6 +17,7 @@ import { RolesGuard } from '../src/common/guards/roles.guard';
 import { AdminOrdersController } from '../src/orders/admin-orders.controller';
 import { OrdersController } from '../src/orders/orders.controller';
 import { OrdersService } from '../src/orders/orders.service';
+import { OrderExpirationService } from '../src/orders/order-expiration.service';
 
 describe('Commerce Flows (e2e-lite)', () => {
   let app: INestApplication<App>;
@@ -150,13 +151,13 @@ describe('Commerce Flows (e2e-lite)', () => {
       return buildCartResponse(userId);
     },
     async addToCart(userId: string, dto) {
-      const product = state.products.find((item) => item.id === dto.productId);
+      const product = state.products.find((item) => item.id === dto.variantId);
       if (!product || product.stock < dto.quantity) {
         throw new BadRequestException('Out of stock');
       }
 
       const cart = state.carts.get(userId) || [];
-      const existing = cart.find((item) => item.product.id === dto.productId);
+      const existing = cart.find((item) => item.product.id === dto.variantId);
 
       if (existing) {
         if (existing.quantity + dto.quantity > product.stock) {
@@ -389,6 +390,7 @@ describe('Commerce Flows (e2e-lite)', () => {
         { provide: AuthService, useValue: authService },
         { provide: CartService, useValue: cartService },
         { provide: OrdersService, useValue: ordersService },
+        { provide: OrderExpirationService, useValue: {} },
       ],
     })
       .overrideGuard(JwtAuthGuard)
@@ -410,7 +412,7 @@ describe('Commerce Flows (e2e-lite)', () => {
   });
 
   afterEach(async () => {
-    await app.close();
+    await app?.close();
   });
 
   it('runs customer flow: register -> login -> add to cart -> checkout -> get order detail', async () => {
@@ -440,7 +442,7 @@ describe('Commerce Flows (e2e-lite)', () => {
       .post('/api/cart/items')
       .set('Authorization', `Bearer ${customerToken}`)
       .send({
-        productId: 'product-1',
+        variantId: 'product-1',
         quantity: 2,
       })
       .expect(201);
@@ -485,7 +487,7 @@ describe('Commerce Flows (e2e-lite)', () => {
     });
 
     await cartService.addToCart(customer.user.id, {
-      productId: 'product-1',
+      variantId: 'product-1',
       quantity: 1,
     });
 
@@ -542,7 +544,7 @@ describe('Commerce Flows (e2e-lite)', () => {
       .post('/api/cart/items')
       .set('Authorization', `Bearer ${loginResponse.body.accessToken}`)
       .send({
-        productId: 'product-1',
+        variantId: 'product-1',
         quantity: 6,
       })
       .expect(400);
@@ -570,7 +572,7 @@ describe('Commerce Flows (e2e-lite)', () => {
       .post('/api/cart/items')
       .set('Authorization', `Bearer ${customerToken}`)
       .send({
-        productId: 'product-1',
+        variantId: 'product-1',
         quantity: 2,
       })
       .expect(201);
@@ -610,7 +612,7 @@ describe('Commerce Flows (e2e-lite)', () => {
     });
 
     await cartService.addToCart(customer.user.id, {
-      productId: 'product-1',
+      variantId: 'product-1',
       quantity: 1,
     });
 

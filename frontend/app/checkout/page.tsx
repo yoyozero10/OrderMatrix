@@ -7,7 +7,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { getErrorMessage } from "@/lib/api/client";
-import { addressApi, cartApi, couponApi, orderApi } from "@/lib/api/services";
+import { addressApi, cartApi, orderApi, productApi } from "@/lib/api/services";
 import type { Cart, PaymentMethod, ShippingMethod, UserAddress } from "@/lib/api/types";
 import {
   calculateShippingFee,
@@ -16,23 +16,14 @@ import {
 } from "@/lib/shipping";
 import { cn, formatCurrency } from "@/lib/utils";
 import { useRequireAuth } from "@/hooks/use-require-auth";
+import { ORDER_VOUCHER_KEY, useOrderVoucher } from "@/hooks/use-order-voucher";
+import { loginHref } from "@/lib/auth-navigation";
+import { BUY_NOW_KEY, CART_SELECTION_KEY, readBuyNow, type BuyNowSnapshot } from "@/lib/checkout-intent";
 
 const PAYMENT_METHOD_OPTIONS: { value: PaymentMethod; label: string }[] = [
   { value: "COD", label: "Thanh toán khi nhận hàng (COD)" },
   { value: "MOCK", label: "Thanh toán trực tuyến giả lập (MOCK)" }
 ];
-
-type BuyNowSnapshot = {
-  productId: string;
-  productName: string;
-  variantId: string;
-  sku: string;
-  price: number;
-  stock: number;
-  quantity: number;
-  imageUrl?: string;
-  optionValues?: { optionType: string; value: string }[];
-};
 
 function generateIdempotencyKey(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -44,9 +35,8 @@ function generateIdempotencyKey(): string {
 function CheckoutPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const auth = useRequireAuth();
-
   const isBuyNowMode = searchParams.get("mode") === "buyNow";
+  const auth = useRequireAuth({ redirectTo: loginHref(isBuyNowMode ? "/checkout?mode=buyNow" : "/checkout") });
 
   const [cart, setCart] = useState<Cart | null>(null);
   const [selectedCartItemIds, setSelectedCartItemIds] = useState<string[] | null>(null);
@@ -60,18 +50,12 @@ function CheckoutPageContent() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("COD");
   const [shippingMethod, setShippingMethod] = useState<ShippingMethod>("standard");
   const [note, setNote] = useState("");
-
-  const [appliedVoucher, setAppliedVoucher] = useState<{
-    code: string;
-    discountAmount: number;
-  } | null>(null);
-  const [checkoutVoucherCode, setCheckoutVoucherCode] = useState("");
-  const [isApplyingVoucher, setIsApplyingVoucher] = useState(false);
-  const [voucherError, setVoucherError] = useState<string | null>(null);
 
   const [form, setForm] = useState({
     fullName: "",
@@ -88,81 +72,60 @@ function CheckoutPageContent() {
     key: ""
   });
 
-  // Restore buy-now item, partial cart selection, and applied voucher from sessionStorage
-  useEffect(() => {
-    try {
-      if (isBuyNowMode) {
-        const rawBuyNow = sessionStorage.getItem("om_buy_now_item");
-        if (rawBuyNow) {
-          setBuyNowItem(JSON.parse(rawBuyNow));
-        }
-      } else {
-        const rawSelectedIds = sessionStorage.getItem("om_checkout_cart_item_ids");
-        if (rawSelectedIds) {
-          const parsed = JSON.parse(rawSelectedIds);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            setSelectedCartItemIds(parsed);
-          }
-        }
-      }
-
-      const storedVoucher = sessionStorage.getItem("om_applied_voucher");
-      if (storedVoucher) {
-        setAppliedVoucher(JSON.parse(storedVoucher));
-      }
-    } catch {
-      // Ignore storage error
-    }
-  }, [isBuyNowMode]);
-
-  // Load cart (if not Buy Now) + user's Address Book
   useEffect(() => {
     if (!auth.isAuthenticated || !auth.accessToken) return;
+    const token = auth.accessToken;
+    let current = true;
 
     const loadCheckoutData = async () => {
       setIsLoading(true);
+      setLoadError(null);
       setError(null);
       try {
-        const [addressesRes, cartRes] = await Promise.all([
-          addressApi.getAll(auth.accessToken!).catch(() => [] as UserAddress[]),
-          isBuyNowMode ? Promise.resolve(null) : cartApi.getCart(auth.accessToken!)
+        const snapshot = isBuyNowMode ? readBuyNow() : null;
+        const rawSelection = isBuyNowMode ? null : sessionStorage.getItem(CART_SELECTION_KEY);
+        const ids: unknown = rawSelection === null ? null : JSON.parse(rawSelection);
+        const [addressesRes, cartRes, latestProduct] = await Promise.all([
+          addressApi.getAll(token).catch(() => [] as UserAddress[]),
+          isBuyNowMode ? null : cartApi.getCart(token),
+          snapshot ? productApi.getProductById(snapshot.productId) : null
         ]);
-
-        if (cartRes) {
-          setCart(cartRes);
+        if (!current) return;
+        const selection = Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : null;
+        if (selection?.some((id) => !cartRes?.items.some((item) => item.id === id))) {
+          setLoadError("Một số sản phẩm đã chọn không còn trong túi hàng. Hãy quay lại túi hàng để chọn lại.");
         }
-
+        setSelectedCartItemIds(selection);
+        setCart(cartRes);
+        setBuyNowItem(null);
+        if (snapshot && latestProduct) {
+          const variant = latestProduct.variants?.find((entry) => entry.id === snapshot.variantId && entry.status === "active");
+          if (!variant || variant.stock < snapshot.quantity) {
+            setLoadError("Cấu hình đã chọn không còn đủ hàng. Hãy quay lại sản phẩm để chọn số lượng hoặc cấu hình khác.");
+          } else {
+            setBuyNowItem({ ...snapshot, productName: latestProduct.name, sku: variant.sku, price: Number(variant.price), optionValues: variant.optionValues });
+          }
+        }
         setSavedAddresses(addressesRes);
-        const defaultAddr =
-          addressesRes.find((a) => a.isDefault) || addressesRes[0] || null;
-
-        if (defaultAddr) {
-          setSelectedAddressId(defaultAddr.id);
-          setForm({
-            fullName: defaultAddr.fullName,
-            phone: defaultAddr.phone,
-            address: defaultAddr.address,
-            ward: defaultAddr.ward ?? "",
-            district: defaultAddr.district ?? "",
-            city: defaultAddr.city
-          });
+        const address = addressesRes.find((entry) => entry.isDefault) ?? addressesRes[0];
+        if (address) {
+          setSelectedAddressId(address.id);
+          setForm({ fullName: address.fullName, phone: address.phone, address: address.address,
+            ward: address.ward ?? "", district: address.district ?? "", city: address.city });
         } else {
           setSelectedAddressId("new");
-          setForm((prev) => ({
-            ...prev,
-            fullName: auth.user?.fullName ?? prev.fullName,
-            phone: auth.user?.phone ?? prev.phone
-          }));
+          setForm((previous) => ({ ...previous, fullName: auth.user?.fullName ?? previous.fullName,
+            phone: auth.user?.phone ?? previous.phone }));
         }
-      } catch (loadError) {
-        setError(getErrorMessage(loadError, "Không thể tải thông tin thanh toán"));
+      } catch (cause) {
+        if (current) setLoadError(getErrorMessage(cause, "Không thể tải thông tin thanh toán"));
       } finally {
-        setIsLoading(false);
+        if (current) setIsLoading(false);
       }
     };
-
     void loadCheckoutData();
-  }, [auth.accessToken, auth.isAuthenticated, auth.user?.fullName, auth.user?.phone, isBuyNowMode]);
+    return () => { current = false; };
+  }, [auth.accessToken, auth.isAuthenticated, auth.user?.fullName, auth.user?.phone, attempt, isBuyNowMode]);
 
   const checkoutItems = useMemo(() => {
     if (isBuyNowMode && buyNowItem) {
@@ -181,7 +144,7 @@ function CheckoutPageContent() {
 
     const allCartItems = cart?.items ?? [];
     const filtered =
-      selectedCartItemIds && selectedCartItemIds.length > 0
+      selectedCartItemIds !== null
         ? allCartItems.filter((item) => selectedCartItemIds.includes(item.id))
         : allCartItems;
 
@@ -201,6 +164,9 @@ function CheckoutPageContent() {
     [checkoutItems]
   );
 
+  const { applied: appliedVoucher, code: checkoutVoucherCode, setCode: setCheckoutVoucherCode,
+    apply: applyCheckoutVoucher, remove: removeCheckoutVoucher, busy: isApplyingVoucher, error: voucherError,
+    message: voucherMessage } = useOrderVoucher(isLoading || loadError ? null : subtotal, auth.user?.id, auth.accessToken);
   const discount = appliedVoucher
     ? Math.min(appliedVoucher.discountAmount, subtotal)
     : 0;
@@ -235,43 +201,9 @@ function CheckoutPageContent() {
     });
   };
 
-  const applyCheckoutVoucher = async (codeToApply?: string) => {
-    const rawCode = (codeToApply || checkoutVoucherCode).trim().toUpperCase();
-    if (!rawCode || subtotal <= 0) return;
-    setIsApplyingVoucher(true);
-    setVoucherError(null);
-
-    try {
-      if (auth.accessToken) {
-        const res = await couponApi.applyCoupon(auth.accessToken, {
-          code: rawCode,
-          orderTotal: subtotal
-        });
-        const applied = {
-          code: res.coupon.code,
-          discountAmount: res.discountAmount
-        };
-        setAppliedVoucher(applied);
-        sessionStorage.setItem("om_applied_voucher", JSON.stringify(applied));
-        setCheckoutVoucherCode("");
-      }
-    } catch (err) {
-      setVoucherError(
-        getErrorMessage(err, "Mã giảm giá không hợp lệ hoặc chưa đủ điều kiện")
-      );
-    } finally {
-      setIsApplyingVoucher(false);
-    }
-  };
-
-  const removeCheckoutVoucher = () => {
-    setAppliedVoucher(null);
-    sessionStorage.removeItem("om_applied_voucher");
-  };
-
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!auth.accessToken || checkoutItems.length === 0) return;
+    if (!auth.accessToken || checkoutItems.length === 0 || isSubmitting || isApplyingVoucher) return;
 
     setError(null);
     setIsSubmitting(true);
@@ -333,9 +265,9 @@ function CheckoutPageContent() {
         idempotencyRef.current.key
       );
 
-      sessionStorage.removeItem("om_applied_voucher");
-      sessionStorage.removeItem("om_checkout_cart_item_ids");
-      sessionStorage.removeItem("om_buy_now_item");
+      sessionStorage.removeItem(ORDER_VOUCHER_KEY);
+      sessionStorage.removeItem(CART_SELECTION_KEY);
+      sessionStorage.removeItem(BUY_NOW_KEY);
       router.push(`/orders/${created.id}`);
     } catch (submitError) {
       setError(getErrorMessage(submitError, "Không thể tạo đơn hàng"));
@@ -346,8 +278,20 @@ function CheckoutPageContent() {
 
   if (!auth.isReady || isLoading) {
     return (
-      <Card className="py-16 text-center text-sm text-[#86868b]">
+      <Card role="status" className="py-16 text-center text-sm text-slate">
         Đang tải thông tin đơn hàng...
+      </Card>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <Card role="alert" className="space-y-4 py-14 text-center">
+        <p className="text-sm text-rose-800">{loadError}</p>
+        <div className="flex flex-wrap justify-center gap-2">
+          <Button onClick={() => setAttempt((value) => value + 1)}>Thử tải lại</Button>
+          <Button variant="secondary" onClick={() => router.push(isBuyNowMode ? "/#catalog" : "/cart")}>Quay lại</Button>
+        </div>
       </Card>
     );
   }
@@ -355,7 +299,7 @@ function CheckoutPageContent() {
   if (checkoutItems.length === 0) {
     return (
       <Card className="space-y-4 py-16 text-center">
-        <p className="text-sm text-[#86868b]">
+        <p className="text-sm text-slate">
           {isBuyNowMode
             ? "Phiên Mua ngay đã hết hạn. Vui lòng chọn lại sản phẩm."
             : "Không có sản phẩm nào được chọn để thanh toán."}
@@ -372,12 +316,12 @@ function CheckoutPageContent() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-2">
+      <div className="page-heading flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#1d1d1f]">
+          <h1 className="page-title">
             {isBuyNowMode ? "Mua ngay" : "Thông tin đặt hàng"}
           </h1>
-          <p className="mt-1 text-sm text-[#6e6e73]">
+          <p className="mt-1 text-sm text-slate">
             {isBuyNowMode
               ? "Đặt trực tiếp sản phẩm đã chọn — giỏ hàng hiện tại của bạn được giữ nguyên."
               : isPartialCart
@@ -387,14 +331,14 @@ function CheckoutPageContent() {
         </div>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
         {/* Left Column: Address Book + Shipping Form + Shipping Method */}
-        <Card className="p-6 space-y-6">
+        <Card className="min-w-0 space-y-6 p-4 sm:p-6">
           {/* Saved Address Book Picker */}
           {savedAddresses.length > 0 && (
-            <div className="space-y-3 border-b border-black/[0.06] pb-5">
+            <div className="space-y-3 border-b border-mist pb-5">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-[#86868b]">
+                <span className="text-xs font-bold uppercase tracking-wider text-slate">
                   Chọn từ Sổ địa chỉ
                 </span>
                 <button
@@ -403,8 +347,8 @@ function CheckoutPageContent() {
                   className={cn(
                     "text-xs font-semibold transition",
                     selectedAddressId === "new"
-                      ? "text-[#0071e3]"
-                      : "text-[#6e6e73] hover:text-[#1d1d1f]"
+                      ? "text-moss"
+                      : "text-slate hover:text-ink"
                   )}
                 >
                   + Nhập địa chỉ mới
@@ -421,22 +365,22 @@ function CheckoutPageContent() {
                       className={cn(
                         "rounded-2xl border p-3 text-left transition",
                         isActive
-                          ? "border-[#0071e3] bg-[#0071e3]/[0.04] ring-1 ring-[#0071e3]"
-                          : "border-black/[0.08] bg-[#fbfbfd] hover:border-black/20"
+                          ? "border-moss bg-moss/[0.04] ring-1 ring-moss"
+                          : "border-mist bg-panel hover:border-black/20"
                       )}
                     >
                       <div className="flex items-center gap-1.5 mb-1">
-                        <span className="text-[11px] font-bold text-[#1d1d1f]">{addr.label}</span>
+                        <span className="text-[11px] font-bold text-ink">{addr.label}</span>
                         {addr.isDefault && (
-                          <span className="rounded-full bg-[#0071e3]/10 px-2 py-0.5 text-[10px] font-semibold text-[#0071e3]">
+                          <span className="rounded-full bg-moss/10 px-2 py-0.5 text-[10px] font-semibold text-moss">
                             Mặc định
                           </span>
                         )}
                       </div>
-                      <p className="text-xs font-semibold text-[#1d1d1f] truncate">
+                      <p className="text-xs font-semibold text-ink truncate">
                         {addr.fullName} · {addr.phone}
                       </p>
-                      <p className="text-[11px] text-[#6e6e73] line-clamp-2 mt-0.5">
+                      <p className="text-[11px] text-slate line-clamp-2 mt-0.5">
                         {[addr.address, addr.ward, addr.district, addr.city]
                           .filter(Boolean)
                           .join(", ")}
@@ -450,8 +394,10 @@ function CheckoutPageContent() {
 
           <form className="grid gap-4 sm:grid-cols-2" onSubmit={handleSubmit}>
             <div className="sm:col-span-2 space-y-1.5">
-              <label className="text-xs font-semibold text-[#1d1d1f]">Họ và tên người nhận</label>
+              <label htmlFor="shipping-name" className="text-sm font-semibold text-ink">Họ và tên người nhận</label>
               <Input
+                id="shipping-name"
+                autoComplete="shipping name"
                 required
                 value={form.fullName}
                 onChange={(event) => {
@@ -463,8 +409,11 @@ function CheckoutPageContent() {
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-[#1d1d1f]">Số điện thoại</label>
+              <label htmlFor="shipping-phone" className="text-sm font-semibold text-ink">Số điện thoại</label>
               <Input
+                id="shipping-phone"
+                autoComplete="shipping tel"
+                type="tel"
                 required
                 value={form.phone}
                 onChange={(event) => {
@@ -476,8 +425,10 @@ function CheckoutPageContent() {
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-[#1d1d1f]">Tỉnh / Thành phố</label>
+              <label htmlFor="shipping-city" className="text-sm font-semibold text-ink">Tỉnh / Thành phố</label>
               <Input
+                id="shipping-city"
+                autoComplete="shipping address-level1"
                 required
                 value={form.city}
                 onChange={(event) => {
@@ -489,8 +440,10 @@ function CheckoutPageContent() {
             </div>
 
             <div className="sm:col-span-2 space-y-1.5">
-              <label className="text-xs font-semibold text-[#1d1d1f]">Địa chỉ nhận hàng</label>
+              <label htmlFor="shipping-address" className="text-sm font-semibold text-ink">Địa chỉ nhận hàng</label>
               <Input
+                id="shipping-address"
+                autoComplete="shipping address-line1"
                 required
                 value={form.address}
                 onChange={(event) => {
@@ -502,8 +455,10 @@ function CheckoutPageContent() {
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-[#1d1d1f]">Phường / Xã</label>
+              <label htmlFor="shipping-ward" className="text-sm font-semibold text-ink">Phường / Xã</label>
               <Input
+                id="shipping-ward"
+                autoComplete="shipping address-level3"
                 value={form.ward}
                 onChange={(event) => {
                   setSelectedAddressId("new");
@@ -514,8 +469,10 @@ function CheckoutPageContent() {
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-[#1d1d1f]">Quận / Huyện</label>
+              <label htmlFor="shipping-district" className="text-sm font-semibold text-ink">Quận / Huyện</label>
               <Input
+                id="shipping-district"
+                autoComplete="shipping address-level2"
                 value={form.district}
                 onChange={(event) => {
                   setSelectedAddressId("new");
@@ -526,8 +483,8 @@ function CheckoutPageContent() {
             </div>
 
             {selectedAddressId === "new" && (
-              <div className="sm:col-span-2 flex flex-wrap items-center gap-3 rounded-xl border border-black/[0.06] bg-[#fbfbfd] px-3.5 py-2.5">
-                <label className="flex items-center gap-2 text-xs font-medium text-[#1d1d1f]">
+              <div className="sm:col-span-2 flex flex-wrap items-center gap-3 rounded-xl border border-mist bg-panel px-3.5 py-2.5">
+                <label className="flex items-center gap-2 text-xs font-medium text-ink">
                   <input
                     type="checkbox"
                     checked={saveNewAddress}
@@ -547,40 +504,41 @@ function CheckoutPageContent() {
             )}
 
             {/* Shipping Method Picker */}
-            <div className="sm:col-span-2 space-y-2.5 pt-2 border-t border-black/[0.06]">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-semibold text-[#1d1d1f]">
+            <div className="sm:col-span-2 space-y-2.5 pt-2 border-t border-mist">
+              <div className="flex flex-wrap items-center justify-between gap-1">
+                <p id="shipping-method-heading" className="text-sm font-semibold text-ink">
                   Phương thức vận chuyển
-                </label>
+                </p>
                 {remainingForFreeShip > 0 ? (
-                  <span className="text-[11px] text-[#0071e3] font-medium">
+                  <span className="text-[11px] text-moss font-medium">
                     Mua thêm {formatCurrency(remainingForFreeShip)} để miễn phí giao tiêu chuẩn
                   </span>
                 ) : (
-                  <span className="text-[11px] text-[#30d158] font-semibold">
+                  <span className="text-[11px] text-success font-semibold">
                     Đủ điều kiện miễn phí giao tiêu chuẩn
                   </span>
                 )}
               </div>
 
-              <div className="grid gap-2.5 sm:grid-cols-2">
+              <div role="group" aria-labelledby="shipping-method-heading" className="grid gap-2.5 sm:grid-cols-2">
                 <button
                   type="button"
+                  aria-pressed={shippingMethod === "standard"}
                   onClick={() => setShippingMethod("standard")}
                   className={cn(
                     "rounded-2xl border p-3.5 text-left transition",
                     shippingMethod === "standard"
-                      ? "border-[#0071e3] bg-[#0071e3]/[0.04] ring-1 ring-[#0071e3]"
-                      : "border-black/[0.08] bg-white hover:border-black/20"
+                      ? "border-moss bg-moss/[0.04] ring-1 ring-moss"
+                      : "border-mist bg-white hover:border-black/20"
                   )}
                 >
-                  <div className="flex items-center justify-between text-xs font-bold text-[#1d1d1f]">
+                  <div className="flex items-center justify-between text-xs font-bold text-ink">
                     <span>Giao tiêu chuẩn</span>
-                    <span className={standardFee === 0 ? "text-[#30d158]" : ""}>
+                    <span className={standardFee === 0 ? "text-success" : ""}>
                       {standardFee === 0 ? "Miễn phí" : formatCurrency(standardFee)}
                     </span>
                   </div>
-                  <p className="mt-1 text-[11px] text-[#6e6e73]">
+                  <p className="mt-1 text-[11px] text-slate">
                     Dự kiến 2–3 ngày · Miễn phí cho đơn từ{" "}
                     {formatCurrency(FREE_STANDARD_SHIPPING_THRESHOLD)}
                   </p>
@@ -588,19 +546,20 @@ function CheckoutPageContent() {
 
                 <button
                   type="button"
+                  aria-pressed={shippingMethod === "express"}
                   onClick={() => setShippingMethod("express")}
                   className={cn(
                     "rounded-2xl border p-3.5 text-left transition",
                     shippingMethod === "express"
-                      ? "border-[#0071e3] bg-[#0071e3]/[0.04] ring-1 ring-[#0071e3]"
-                      : "border-black/[0.08] bg-white hover:border-black/20"
+                      ? "border-moss bg-moss/[0.04] ring-1 ring-moss"
+                      : "border-mist bg-white hover:border-black/20"
                   )}
                 >
-                  <div className="flex items-center justify-between text-xs font-bold text-[#1d1d1f]">
+                  <div className="flex items-center justify-between text-xs font-bold text-ink">
                     <span>Giao hỏa tốc 2H</span>
                     <span>{formatCurrency(expressFee)}</span>
                   </div>
-                  <p className="mt-1 text-[11px] text-[#6e6e73]">
+                  <p className="mt-1 text-[11px] text-slate">
                     Nhận trong 2–4 giờ · Ưu đãi 50% cho đơn từ{" "}
                     {formatCurrency(EXPRESS_DISCOUNT_THRESHOLD)}
                   </p>
@@ -610,8 +569,9 @@ function CheckoutPageContent() {
 
             {/* Payment Method & Note */}
             <div className="sm:col-span-2 space-y-1.5">
-              <label className="text-xs font-semibold text-[#1d1d1f]">Phương thức thanh toán</label>
+              <label htmlFor="payment-method" className="text-sm font-semibold text-ink">Phương thức thanh toán</label>
               <Select
+                id="payment-method"
                 value={paymentMethod}
                 onChange={(event) => setPaymentMethod(event.target.value as PaymentMethod)}
               >
@@ -624,10 +584,11 @@ function CheckoutPageContent() {
             </div>
 
             <div className="sm:col-span-2 space-y-1.5">
-              <label className="text-xs font-semibold text-[#1d1d1f]">
+              <label htmlFor="shipping-note" className="text-sm font-semibold text-ink">
                 Ghi chú giao hàng (tuỳ chọn)
               </label>
               <Input
+                id="shipping-note"
                 value={note}
                 onChange={(event) => setNote(event.target.value)}
                 placeholder="VD: Giao giờ hành chính, gọi trước 15 phút..."
@@ -635,14 +596,15 @@ function CheckoutPageContent() {
             </div>
 
             {error && (
-              <p className="sm:col-span-2 text-xs font-semibold text-[#ff3b30]">{error}</p>
+              <p role="alert" className="sm:col-span-2 text-sm font-semibold text-danger">{error}</p>
             )}
 
             <Button
               type="submit"
               size="lg"
-              className="sm:col-span-2 mt-2 w-full text-sm font-semibold rounded-full h-11"
+              className="sm:col-span-2 mt-2 w-full"
               loading={isSubmitting}
+              disabled={isApplyingVoucher}
             >
               Xác nhận đặt hàng · {formatCurrency(finalTotal)}
             </Button>
@@ -650,24 +612,24 @@ function CheckoutPageContent() {
         </Card>
 
         {/* Right Column: Order Summary */}
-        <Card className="space-y-4 p-6 self-start">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-[#86868b]">
+        <Card className="commerce-summary min-w-0 space-y-4 self-start p-4 sm:p-6">
+          <h2 className="text-xs font-bold uppercase tracking-wider text-slate">
             Tóm tắt đơn hàng ({checkoutItems.length} mục)
           </h2>
-          <div className="space-y-3 text-xs text-[#1d1d1f] max-h-64 overflow-y-auto pr-1">
+          <div className="space-y-3 text-xs text-ink max-h-64 overflow-y-auto pr-1">
             {checkoutItems.map((item) => (
               <div
                 key={item.id}
-                className="flex items-start justify-between gap-3 border-b border-black/[0.04] pb-2.5"
+                className="flex items-start justify-between gap-3 border-b border-mist pb-2.5"
               >
                 <div className="min-w-0">
                   <p className="font-semibold truncate">{item.name}</p>
                   {item.optionValues.length > 0 && (
-                    <p className="text-[11px] text-[#6e6e73] truncate">
+                    <p className="text-[11px] text-slate truncate">
                       {item.optionValues.map((ov) => ov.value).join(" · ")}
                     </p>
                   )}
-                  <p className="text-[11px] text-[#86868b]">
+                  <p className="text-[11px] text-slate">
                     {item.quantity} × {formatCurrency(item.price)}
                   </p>
                 </div>
@@ -679,16 +641,16 @@ function CheckoutPageContent() {
           </div>
 
           {/* Voucher Section */}
-          <div className="border-t border-black/[0.06] pt-3 space-y-2">
+          <div className="border-t border-mist pt-3 space-y-2">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold text-[#1d1d1f]">Mã ưu đãi (Voucher):</span>
-              <span className="text-[11px] text-[#0071e3] font-medium">Giảm đến 2.000.000 ₫</span>
+              <span className="font-semibold text-ink">Mã ưu đãi (Voucher):</span>
+              <span className="text-[11px] text-moss font-medium">Giảm đến 2.000.000 ₫</span>
             </div>
 
             {appliedVoucher ? (
-              <div className="flex items-center justify-between rounded-[12px] bg-[#30d158]/10 border border-[#30d158]/30 px-3 py-2 text-xs">
-                <div className="flex items-center gap-1.5 font-semibold text-[#30d158]">
-                  <span className="font-mono text-[#1d1d1f] font-bold">{appliedVoucher.code}</span>
+              <div className="flex items-center justify-between rounded-[12px] bg-success/10 border border-success/30 px-3 py-2 text-xs">
+                <div className="flex items-center gap-1.5 font-semibold text-success">
+                  <span className="font-mono text-ink font-bold">{appliedVoucher.code}</span>
                   <span className="[font-variant-numeric:tabular-nums]">
                     (-{formatCurrency(discount)})
                   </span>
@@ -696,7 +658,7 @@ function CheckoutPageContent() {
                 <button
                   type="button"
                   onClick={removeCheckoutVoucher}
-                  className="text-[11px] font-semibold text-[#86868b] hover:text-[#ff3b30]"
+                  className="text-[11px] font-semibold text-slate hover:text-danger"
                 >
                   Gỡ bỏ
                 </button>
@@ -708,8 +670,9 @@ function CheckoutPageContent() {
                     type="text"
                     value={checkoutVoucherCode}
                     onChange={(e) => setCheckoutVoucherCode(e.target.value)}
-                    placeholder="Nhập mã (VD: APPLE10)"
-                    className="h-8 flex-1 rounded-full border border-black/[0.08] bg-[#fbfbfd] px-3 text-xs uppercase font-mono text-[#1d1d1f] placeholder:normal-case placeholder:font-sans placeholder:text-[#86868b] focus:border-[#0071e3] focus:outline-none"
+                    aria-label="Mã giảm giá"
+                    placeholder="Nhập mã giảm giá"
+                    className="h-8 min-w-0 flex-1 rounded-full border border-mist bg-panel px-3 text-xs uppercase font-mono text-ink placeholder:normal-case placeholder:font-sans placeholder:text-slate focus:border-moss focus:outline-none"
                   />
                   <Button
                     size="sm"
@@ -721,20 +684,22 @@ function CheckoutPageContent() {
                     Áp dụng
                   </Button>
                 </div>
-                {voucherError && <p className="text-[11px] text-[#ff3b30]">{voucherError}</p>}
+
               </div>
             )}
           </div>
 
-          <div className="border-t border-black/[0.06] pt-3 space-y-2 text-xs text-[#6e6e73]">
+          {voucherError && <p role="alert" className="text-sm text-rose-800">{voucherError}</p>}
+          {voucherMessage && <p role="status" className="text-sm text-moss">{voucherMessage}</p>}
+          <div className="border-t border-mist pt-3 space-y-2 text-xs text-slate">
             <div className="flex items-center justify-between">
               <span>Tạm tính:</span>
-              <span className="font-semibold text-[#1d1d1f] [font-variant-numeric:tabular-nums]">
+              <span className="font-semibold text-ink [font-variant-numeric:tabular-nums]">
                 {formatCurrency(subtotal)}
               </span>
             </div>
             {appliedVoucher && (
-              <div className="flex items-center justify-between text-[#30d158] font-semibold">
+              <div className="flex items-center justify-between text-success font-semibold">
                 <span>Voucher ({appliedVoucher.code}):</span>
                 <span className="[font-variant-numeric:tabular-nums]">
                   -{formatCurrency(discount)}
@@ -748,15 +713,15 @@ function CheckoutPageContent() {
               <span
                 className={cn(
                   "font-semibold [font-variant-numeric:tabular-nums]",
-                  shippingFee === 0 ? "text-[#30d158]" : "text-[#1d1d1f]"
+                  shippingFee === 0 ? "text-success" : "text-ink"
                 )}
               >
                 {shippingFee === 0 ? "Miễn phí" : formatCurrency(shippingFee)}
               </span>
             </div>
-            <div className="border-t border-black/[0.06] pt-2 flex items-center justify-between text-sm">
-              <span className="font-bold text-[#1d1d1f]">Tổng thanh toán:</span>
-              <span className="text-base font-bold text-[#1d1d1f] [font-variant-numeric:tabular-nums]">
+            <div className="border-t border-mist pt-2 flex items-center justify-between text-sm">
+              <span className="font-bold text-ink">Tổng thanh toán:</span>
+              <span className="text-base font-bold text-ink [font-variant-numeric:tabular-nums]">
                 {formatCurrency(finalTotal)}
               </span>
             </div>
@@ -771,7 +736,7 @@ export default function CheckoutPage() {
   return (
     <Suspense
       fallback={
-        <Card className="py-16 text-center text-sm text-[#86868b]">
+        <Card className="py-16 text-center text-sm text-slate">
           Đang tải thông tin đơn hàng...
         </Card>
       }

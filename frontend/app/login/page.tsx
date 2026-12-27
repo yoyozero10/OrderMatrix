@@ -1,19 +1,21 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { AuthLayout } from "@/components/layout/auth-layout";
 import { Input } from "@/components/ui/input";
-import { SectionHeading } from "@/components/ui/section-heading";
 import { authApi } from "@/lib/api/services";
 import { getErrorMessage } from "@/lib/api/client";
 import { useAuth } from "@/providers/auth-provider";
+import { authPageHref, safeAuthDestination } from "@/lib/auth-navigation";
+import { resumeGuestSelection } from "@/lib/checkout-intent";
 
-export default function LoginPage() {
+function LoginForm() {
   const router = useRouter();
   const auth = useAuth();
+  const next = safeAuthDestination(useSearchParams().get("next"));
 
   const [form, setForm] = useState({
     email: "",
@@ -29,28 +31,28 @@ export default function LoginPage() {
 
     try {
       const response = await authApi.login(form);
-      auth.setLoginSession(response);
-      router.push(response.user.role === "admin" ? "/admin" : "/");
+      const merged = await auth.setLoginSession(response);
+      if (next === "/checkout" && !resumeGuestSelection(merged)) {
+        router.replace("/cart");
+        return;
+      }
+      router.replace(next ?? (response.user.role === "admin" ? "/admin" : "/"));
     } catch (submitError) {
-      setError(getErrorMessage(submitError, "Login failed"));
+      setError(getErrorMessage(submitError, "Chưa đăng nhập được. Vui lòng thử lại."));
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <div className="mx-auto max-w-lg">
-      <Card className="space-y-6">
-        <SectionHeading
-          eyebrow="Welcome Back"
-          title="Log in to your account"
-          description="Use your backend account credentials."
-        />
+    <>
 
         <form className="space-y-4" onSubmit={handleSubmit}>
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold uppercase tracking-[0.14em] text-slate">Email</label>
+            <label htmlFor="login-email">Email</label>
             <Input
+              id="login-email"
+              autoComplete="email"
               type="email"
               required
               value={form.email}
@@ -60,15 +62,17 @@ export default function LoginPage() {
 
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <label className="text-xs font-semibold uppercase tracking-[0.14em] text-slate">Password</label>
+              <label htmlFor="login-password">Mật khẩu</label>
               <Link
-                href="/forgot-password"
-                className="text-xs font-semibold text-[#0071e3] hover:underline"
+                href={authPageHref("/forgot-password", next)}
+                className="text-xs font-semibold text-moss hover:underline"
               >
                 Quên mật khẩu?
               </Link>
             </div>
             <Input
+              id="login-password"
+              autoComplete="current-password"
               type="password"
               required
               value={form.password}
@@ -76,20 +80,29 @@ export default function LoginPage() {
             />
           </div>
 
-          {error ? <p className="text-sm font-semibold text-rose-700">{error}</p> : null}
+          {error ? <p role="alert" className="text-sm font-semibold text-rose-700">{error}</p> : null}
 
-          <Button type="submit" loading={isSubmitting} className="w-full">
-            Sign in
+          <Button type="submit" size="lg" loading={isSubmitting} className="w-full">
+            Đăng nhập
           </Button>
         </form>
 
         <p className="text-sm text-slate">
-          No account yet?{" "}
-          <Link href="/register" className="font-semibold text-ink underline">
-            Register now
+          Chưa có tài khoản?{" "}
+          <Link href={authPageHref("/register", next)} className="font-semibold text-ink underline">
+            Đăng ký
           </Link>
         </p>
-      </Card>
-    </div>
+    </>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <AuthLayout title="Đăng nhập" description="Đăng nhập để xem đơn hàng, sản phẩm yêu thích và địa chỉ đã lưu.">
+      <Suspense fallback={<p role="status">Đang tải biểu mẫu…</p>}>
+        <LoginForm />
+      </Suspense>
+    </AuthLayout>
   );
 }

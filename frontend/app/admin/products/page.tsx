@@ -472,29 +472,28 @@ export default function AdminProductsPage() {
   return (
     <div className="space-y-5">
       <SectionHeading
-        eyebrow="Admin"
         title="Quản lý Sản phẩm & Ma trận SKU"
         description="Tạo sản phẩm, quản lý hình ảnh, tạo tổ hợp biến thể và cập nhật giá/tồn kho theo từng SKU."
       />
 
       {error ? (
-        <Card className="border-rose-200 bg-rose-50 py-3 text-sm text-rose-700">{error}</Card>
+        <Card role="alert" className="border-rose-200 bg-rose-50 py-3 text-sm text-rose-700">{error}</Card>
       ) : null}
       {notice ? (
-        <Card className="border-emerald-200 bg-emerald-50 py-3 text-sm text-emerald-700">
+        <Card role="status" className="border-emerald-200 bg-emerald-50 py-3 text-sm text-emerald-700">
           {notice}
         </Card>
       ) : null}
 
-      <div className="grid gap-5 xl:grid-cols-[400px_1fr]">
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[400px_minmax(0,1fr)]">
         {/* Left Column: Product Form & Image Manager */}
-        <Card className="space-y-4">
-          <div className="flex items-center justify-between">
+        <Card className="min-w-0 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs font-bold uppercase tracking-[0.17em] text-slate">
               {form.id ? "Chỉnh sửa sản phẩm" : "Tạo sản phẩm mới"}
             </p>
             {form.id && editingDetail && (
-              <span className="rounded-full bg-black/[0.04] px-2.5 py-0.5 text-[11px] font-semibold text-[#1d1d1f]">
+              <span className="rounded-full bg-black/[0.04] px-2.5 py-0.5 text-[11px] font-semibold text-ink">
                 {variants.length} SKU · Tồn {editingDetail.stock ?? 0}
               </span>
             )}
@@ -502,12 +501,14 @@ export default function AdminProductsPage() {
 
           <form className="space-y-3" onSubmit={handleSubmit}>
             <Input
+              aria-label="Tên sản phẩm"
               placeholder="Tên sản phẩm (VD: iPhone 16 Pro Max)"
               required
               value={form.name}
               onChange={(event) => setForm((prev) => ({ ...prev, name: event.target.value }))}
             />
             <Textarea
+              aria-label="Mô tả sản phẩm"
               rows={4}
               placeholder="Mô tả chi tiết sản phẩm"
               required
@@ -517,6 +518,7 @@ export default function AdminProductsPage() {
               }
             />
             <Select
+              aria-label="Danh mục sản phẩm"
               required
               value={form.categoryId}
               onChange={(event) =>
@@ -531,6 +533,7 @@ export default function AdminProductsPage() {
               ))}
             </Select>
             <Select
+              aria-label="Trạng thái sản phẩm"
               value={form.status}
               onChange={(event) =>
                 setForm((prev) => ({
@@ -569,25 +572,26 @@ export default function AdminProductsPage() {
               </p>
             ) : (
               <>
-                <div className="rounded-xl border border-dashed border-black/15 bg-[#fbfbfd] p-3 flex flex-wrap items-center justify-between gap-2">
-                  <div className="text-xs text-[#6e6e73]">
-                    <span className="font-semibold text-[#1d1d1f]">Tải ảnh trực tiếp từ máy</span>{" "}
+                <div className="rounded-xl border border-dashed border-black/15 bg-panel p-3 flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs text-slate">
+                    <span className="font-semibold text-ink">Tải ảnh trực tiếp từ máy</span>{" "}
                     (JPG, PNG, WEBP ≤ 5MB)
                   </div>
-                  <label className="inline-flex cursor-pointer items-center rounded-full bg-[#0071e3] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#0077ed]">
+                  <label className="inline-flex cursor-pointer items-center rounded-full bg-moss focus-within:ring-2 focus-within:ring-moss focus-within:ring-offset-2 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-moss-strong">
                     <span>{isUploadingImage ? "Đang tải lên..." : "Chọn tệp ảnh"}</span>
                     <input
                       type="file"
                       accept="image/jpeg,image/png,image/webp,image/gif"
                       disabled={isUploadingImage}
                       onChange={(e) => void handleUploadProductImageFile(e)}
-                      className="hidden"
+                      className="sr-only"
                     />
                   </label>
                 </div>
 
                 <form className="space-y-2.5" onSubmit={handleAddProductImage}>
                   <Input
+                    aria-label="Đường dẫn ảnh sản phẩm"
                     type="url"
                     placeholder="https://images.unsplash.com/..."
                     required
@@ -601,6 +605,7 @@ export default function AdminProductsPage() {
                   />
                   <div className="grid grid-cols-2 gap-2">
                     <Input
+                      aria-label="Thứ tự ảnh"
                       type="number"
                       min={0}
                       placeholder="Thứ tự (tuỳ chọn)"
@@ -612,7 +617,7 @@ export default function AdminProductsPage() {
                         }))
                       }
                     />
-                    <label className="flex h-11 items-center gap-2 rounded-xl border border-slate/30 bg-cloud px-3 text-xs text-ink">
+                    <label className="flex min-h-11 items-center gap-2 rounded-xl border border-slate/30 bg-cloud px-3 py-2 text-xs text-ink">
                       <input
                         type="checkbox"
                         checked={imageForm.isPrimary}
@@ -685,12 +690,12 @@ export default function AdminProductsPage() {
         </Card>
 
         {/* Right Column: Product List + Variant Matrix Manager */}
-        <div className="space-y-5">
+        <div className="min-w-0 space-y-5">
           {/* Variant Matrix Manager (visible when editing a product) */}
           {form.id && (
             <Card className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
+                <div className="min-w-0 [overflow-wrap:anywhere]">
                   <p className="text-xs font-bold uppercase tracking-[0.17em] text-slate">
                     Ma trận Biến thể SKU · {form.name}
                   </p>
@@ -702,20 +707,20 @@ export default function AdminProductsPage() {
               </div>
 
               {variantError ? (
-                <Card className="border-rose-200 bg-rose-50 py-2.5 text-xs text-rose-700">
+                <Card role="alert" className="border-rose-200 bg-rose-50 py-2.5 text-xs text-rose-700 [overflow-wrap:anywhere]">
                   {variantError}
                 </Card>
               ) : null}
               {variantNotice ? (
-                <Card className="border-emerald-200 bg-emerald-50 py-2.5 text-xs text-emerald-700">
+                <Card role="status" className="border-emerald-200 bg-emerald-50 py-2.5 text-xs text-emerald-700 [overflow-wrap:anywhere]">
                   {variantNotice}
                 </Card>
               ) : null}
 
               {/* Generate Variant Matrix Box */}
-              <div className="rounded-xl border border-black/[0.08] bg-[#fbfbfd] p-4 space-y-3">
+              <div className="rounded-xl border border-mist bg-panel p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-xs font-semibold text-[#1d1d1f]">
+                  <p className="text-xs font-semibold text-ink">
                     Tạo nhanh tổ hợp SKU từ thuộc tính chuẩn hóa
                   </p>
                   <Button
@@ -735,7 +740,7 @@ export default function AdminProductsPage() {
                     const chosen = selectedOptionMap[ot.id] ?? [];
                     return (
                       <div key={ot.id} className="space-y-1.5">
-                        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#6e6e73]">
+                        <div className="text-[11px] font-semibold uppercase tracking-wider text-slate">
                           {ot.name} {chosen.length > 0 ? `(${chosen.length})` : ""}
                         </div>
                         <div className="flex flex-wrap gap-1.5">
@@ -749,8 +754,8 @@ export default function AdminProductsPage() {
                                 className={cn(
                                   "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium transition",
                                   active
-                                    ? "bg-[#0071e3] text-white"
-                                    : "border border-black/[0.1] bg-white text-[#1d1d1f] hover:border-black/25"
+                                    ? "bg-moss text-white"
+                                    : "border border-mist bg-white text-ink hover:border-black/25"
                                 )}
                               >
                                 {val.colorCode && (
@@ -791,14 +796,14 @@ export default function AdminProductsPage() {
                     return (
                       <div
                         key={variant.id}
-                        className="rounded-xl border border-black/[0.08] bg-white p-3 space-y-2.5"
+                        className="rounded-xl border border-mist bg-white p-3 space-y-2.5"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-1.5">
                             {(variant.optionValues ?? []).map((ov, idx) => (
                               <span
                                 key={`${variant.id}-${idx}`}
-                                className="rounded-full bg-[#fbfbfd] border border-black/[0.08] px-2.5 py-0.5 text-[11px] font-medium text-[#1d1d1f]"
+                                className="rounded-full bg-panel border border-mist px-2.5 py-0.5 text-[11px] font-medium text-ink"
                               >
                                 {ov.optionType}: {ov.value}
                               </span>
@@ -825,6 +830,7 @@ export default function AdminProductsPage() {
 
                         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
                           <Input
+                            aria-label="Mã SKU"
                             value={draft.sku}
                             placeholder="SKU"
                             onChange={(e) =>
@@ -835,6 +841,7 @@ export default function AdminProductsPage() {
                             }
                           />
                           <Input
+                            aria-label="Giá của SKU"
                             type="number"
                             min={0}
                             value={draft.price}
@@ -847,6 +854,7 @@ export default function AdminProductsPage() {
                             }
                           />
                           <Input
+                            aria-label="Tồn kho của SKU"
                             type="number"
                             min={0}
                             value={draft.stock}
@@ -859,6 +867,7 @@ export default function AdminProductsPage() {
                             }
                           />
                           <Select
+                            aria-label={"Trạng thái của " + variant.sku}
                             value={draft.status}
                             onChange={(e) =>
                               setVariantDrafts((prev) => ({
@@ -870,11 +879,12 @@ export default function AdminProductsPage() {
                               }))
                             }
                           >
-                            <option value="active">active</option>
-                            <option value="inactive">inactive</option>
+                            <option value="active">Đang bán</option>
+                            <option value="inactive">Tạm ẩn</option>
                           </Select>
                           <div className="flex items-center gap-1.5">
                             <Input
+                              aria-label="Đường dẫn ảnh biến thể"
                               value={draft.imageUrl}
                               placeholder="URL ảnh màu riêng"
                               onChange={(e) =>
@@ -886,7 +896,7 @@ export default function AdminProductsPage() {
                             />
                             <label
                               title="Tải ảnh từ máy cho SKU này"
-                              className="shrink-0 inline-flex h-10 cursor-pointer items-center justify-center rounded-xl border border-black/15 bg-[#fbfbfd] px-2.5 text-[11px] font-semibold text-[#1d1d1f] hover:border-black/30"
+                              className="shrink-0 inline-flex h-10 cursor-pointer focus-within:ring-2 focus-within:ring-moss items-center justify-center rounded-xl border border-black/15 bg-panel px-2.5 text-[11px] font-semibold text-ink hover:border-black/30"
                             >
                               {uploadingVariantId === variant.id ? "..." : "Tải"}
                               <input
@@ -894,7 +904,7 @@ export default function AdminProductsPage() {
                                 accept="image/jpeg,image/png,image/webp,image/gif"
                                 disabled={uploadingVariantId === variant.id}
                                 onChange={(e) => void handleUploadVariantImageFile(variant.id, e)}
-                                className="hidden"
+                                className="sr-only"
                               />
                             </label>
                           </div>
@@ -911,6 +921,7 @@ export default function AdminProductsPage() {
           <Card className="space-y-4">
             <div className="flex items-center gap-2">
               <Input
+                aria-label="Tìm sản phẩm"
                 placeholder="Tìm kiếm sản phẩm..."
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
@@ -932,7 +943,7 @@ export default function AdminProductsPage() {
                     className={cn(
                       "flex flex-col gap-2 rounded-xl border p-3 md:flex-row md:items-center md:justify-between transition",
                       form.id === product.id
-                        ? "border-[#0071e3]/40 bg-[#0071e3]/[0.03]"
+                        ? "border-moss/40 bg-moss/[0.03]"
                         : "border-slate/20 bg-cloud"
                     )}
                   >

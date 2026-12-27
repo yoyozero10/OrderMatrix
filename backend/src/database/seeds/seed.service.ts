@@ -1098,10 +1098,6 @@ export class SeedService {
         category: categories['Phụ kiện'],
       }),
     );
-    await attachImages(charger, [
-      'https://images.unsplash.com/photo-1609081219090-a6d81d3085bf?w=1000',
-      'https://images.unsplash.com/photo-1609091839311-d5365f9ff1c5?w=1000',
-    ]);
 
     const chargerPowers = [
       {
@@ -1109,21 +1105,18 @@ export class SeedService {
         price: 590000,
         stock: 120,
         tag: '20W',
-        img: 'https://images.unsplash.com/photo-1609081219090-a6d81d3085bf?w=900',
       },
       {
         val: '35W (2 cổng)',
         price: 1490000,
         stock: 55,
         tag: '35W',
-        img: 'https://images.unsplash.com/photo-1609091839311-d5365f9ff1c5?w=900',
       },
       {
         val: '70W',
         price: 1690000,
         stock: 34,
         tag: '70W',
-        img: 'https://images.unsplash.com/photo-1609081219090-a6d81d3085bf?w=900',
       },
     ];
 
@@ -1135,13 +1128,13 @@ export class SeedService {
         p.price,
         p.stock,
         [powerOv],
-        p.img,
+        null,
       );
     }
     products.push(charger);
 
     // =========================================================================
-    // 13. Cáp sạc MagSafe 3 Apple (2m) — 4 màu, dùng đúng ảnh phụ kiện (không dùng ảnh MacBook)
+    // 13. Cáp sạc MagSafe 3 Apple (2m) — 4 màu
     // =========================================================================
     const magsafeCable = await this.productRepository.save(
       this.productRepository.create({
@@ -1153,37 +1146,29 @@ export class SeedService {
         category: categories['Phụ kiện'],
       }),
     );
-    await attachImages(magsafeCable, [
-      'https://images.unsplash.com/photo-1609091839311-d5365f9ff1c5?w=1000',
-      'https://images.unsplash.com/photo-1609081219090-a6d81d3085bf?w=1000',
-    ]);
 
     const msColors = [
       {
         val: 'Space Black',
         code: '#2E2F32',
-        img: 'https://images.unsplash.com/photo-1609091839311-d5365f9ff1c5?w=900',
         tag: 'SB',
         stock: 45,
       },
       {
         val: 'Silver',
         code: '#E3E4E5',
-        img: 'https://images.unsplash.com/photo-1609081219090-a6d81d3085bf?w=900',
         tag: 'SIL',
         stock: 60,
       },
       {
         val: 'Midnight',
         code: '#191F26',
-        img: 'https://images.unsplash.com/photo-1609091839311-d5365f9ff1c5?w=900',
         tag: 'MID',
         stock: 38,
       },
       {
         val: 'Starlight',
         code: '#F0E5D8',
-        img: 'https://images.unsplash.com/photo-1609081219090-a6d81d3085bf?w=900',
         tag: 'STA',
         stock: 27,
       },
@@ -1197,7 +1182,7 @@ export class SeedService {
         1190000,
         c.stock,
         [colorOv],
-        c.img,
+        null,
       );
     }
     products.push(magsafeCable);

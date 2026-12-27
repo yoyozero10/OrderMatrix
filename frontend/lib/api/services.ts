@@ -195,8 +195,8 @@ export const cartApi = {
   getCart(token: string) {
     return apiRequest<Cart>("/cart", { token });
   },
-  addItem(token: string, body: AddToCartRequest) {
-    return apiRequest<Cart>("/cart/items", { method: "POST", token, body });
+  addItem(token: string, { variantId, quantity }: AddToCartRequest) {
+    return apiRequest<Cart>("/cart/items", { method: "POST", token, body: { variantId, quantity } });
   },
   updateItem(token: string, itemId: string, quantity: number) {
     return apiRequest<Cart>(`/cart/items/${itemId}`, {
@@ -237,6 +237,9 @@ export const orderApi = {
   getById(token: string, id: string) {
     return apiRequest<Order>(`/orders/${id}`, { token });
   },
+  pay(token: string, id: string) {
+    return apiRequest<Order>(`/orders/${id}/pay`, { method: "POST", token });
+  },
   cancel(token: string, id: string) {
     return apiRequest<Order>(`/orders/${id}/cancel`, {
       method: "PUT",
@@ -261,7 +264,7 @@ export const adminApi = {
   },
   getOrders(
     token: string,
-    query?: { page?: number; limit?: number; orderStatus?: string; search?: string }
+    query?: { page?: number; limit?: number; orderStatus?: string; search?: string; startDate?: string; endDate?: string }
   ) {
     return apiRequest<PaginatedResponse<AdminOrderSummary>>("/admin/orders", {
       token,
@@ -431,15 +434,10 @@ export const couponApi = {
   getActiveCoupons() {
     return apiRequest<Coupon[]>("/coupons");
   },
-  apply(body: ApplyCouponRequest) {
+  applyCoupon(token: string, body: ApplyCouponRequest) {
     return apiRequest<ApplyCouponResponse>("/coupons/apply", {
       method: "POST",
-      body
-    });
-  },
-  applyCoupon(_token: string | null | undefined, body: ApplyCouponRequest) {
-    return apiRequest<ApplyCouponResponse>("/coupons/apply", {
-      method: "POST",
+      token,
       body
     });
   }

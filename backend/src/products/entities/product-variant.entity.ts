@@ -4,7 +4,6 @@ import { Product } from './product.entity';
 import { VariantOptionValue } from './variant-option-value.entity';
 
 @Entity('product_variants')
-@Index(['sku'], { unique: true })
 @Index(['price'])
 @Index(['status'])
 export class ProductVariant extends BaseEntity {

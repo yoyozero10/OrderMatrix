@@ -9,7 +9,7 @@
 [![Jest](https://img.shields.io/badge/Jest-85%20Tests%20Passed-C21325?style=flat&logo=jest)](https://jestjs.io/)
 [![License](https://img.shields.io/badge/License-MIT-green?style=flat)](LICENSE)
 
-An enterprise-grade, high-concurrency e-commerce order management and multi-dimensional SKU matrix platform. Built with **Next.js 14 App Router**, **NestJS 11**, and **MySQL 8** with **TypeORM**, featuring strict transaction isolation, pessimistic write locking, a promotions engine, and an **Apple Liquid Glass** design system.
+An enterprise-grade, high-concurrency e-commerce order management and multi-dimensional SKU matrix platform. Built with **Next.js 14 App Router**, **NestJS 11**, and **MySQL 8** with **TypeORM**, featuring strict transaction isolation, pessimistic write locking, a promotions engine, and a responsive Vietnamese storefront and admin workspace.
 
 ---
 
@@ -20,7 +20,7 @@ An enterprise-grade, high-concurrency e-commerce order management and multi-dime
   - [1. Dynamic Multi-Dimensional SKU Variant Matrix](#1-dynamic-multi-dimensional-sku-variant-matrix)
   - [2. Concurrency Control & Pessimistic Locking](#2-concurrency-control--pessimistic-locking)
   - [3. Promotion & Coupon Engine](#3-promotion--coupon-engine)
-  - [4. Apple Liquid Glass Design System](#4-apple-liquid-glass-design-system)
+  - [4. OrderMatrix Design System](#4-ordermatrix-design-system)
 - [Monorepo Structure](#-monorepo-structure)
 - [Tech Stack](#-tech-stack)
 - [Getting Started](#-getting-started)
@@ -42,7 +42,7 @@ OrderMatrix is engineered as a clean decoupled monorepo separating business doma
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
 │                   Next.js 14 Client (App Router)                       │
-│  - Apple Liquid Glass Design System (Pure White #FFF / Cool Grey #F5) │
+│  - OrderMatrix design system for shopping and order management          │
 │  - Dynamic SKU Matrix Selector & Real-Time Hex Color Swatches          │
 │  - Session Cart Sync, Voucher Deduction & Multi-Step Checkout          │
 └───────────────────────────────────┬────────────────────────────────────┘
@@ -121,14 +121,11 @@ A complete coupon management subsystem supporting automated discount calculation
 - **Double-Spending Prevention:** Voucher records are locked with `pessimistic_write` during order creation, and atomic increments are committed alongside `CouponUsage` records.
 - **Cancellation Recovery:** When an order is cancelled prior to shipping, coupon quotas and individual usage records are restored automatically.
 
-### 4. Apple Liquid Glass Design System
+### 4. OrderMatrix Design System
 
-Built under strict aesthetic principles inspired by Apple's Human Interface Guidelines:
-
-- **Surfaces & Palettes:** Solid pure white surfaces (`#ffffff`), cool grey-white ground (`#f5f5f7`), and hairline borders (`border-black/[0.08]`). Gradients and colorful orbs are strictly avoided.
-- **Micro-Interactions:** Physics-based pill button compressions (`:active { transform: scale(0.98); }`), frosted glass sticky navigation headers (`bg-[#f5f5f7]/80 backdrop-blur-xl`).
-- **Monoline Vector Iconography:** Monoline SVG icons (`stroke-width: 1.75`, `stroke="currentColor"`, rounded stroke caps/joins).
-- **Tabular Numerics & Color Swatches:** Monospace tabular numbers for prices (`[font-variant-numeric:tabular-nums]`) and authentic Apple color swatches with active ring indicators (`ring-2 ring-[#0071e3] ring-offset-2`).
+- The storefront brings product families, search, sorting, and configuration filters into a single catalog.
+- Checkout and order management use shared form controls, visible focus states, and layouts that adapt to small screens.
+- [DESIGN.md](DESIGN.md) records the palette, typography, and interaction rules shared by the Next.js app and standalone demo.
 
 ---
 
@@ -159,7 +156,7 @@ OrderMatrix/
 │   │   ├── checkout/page.tsx           # Multi-step Shipping & Order Confirmation
 │   │   ├── orders/                     # Order History & Tracking
 │   │   └── admin/                      # Control Panel & Voucher Operations
-│   ├── components/                     # Apple Liquid Glass UI Components
+│   ├── components/                     # Shared storefront and admin UI
 │   ├── lib/                            # API Services, Client, Type Definitions
 │   └── tailwind.config.ts              # Design System Configuration
 │
@@ -174,7 +171,7 @@ OrderMatrix/
 | Domain | Technology | Description |
 | :--- | :--- | :--- |
 | **Frontend Framework** | Next.js 14.2 (App Router) | React Server & Client Components, Server-side Rendering |
-| **Frontend Styling** | TailwindCSS 3.4 | Apple Liquid Glass utility system, custom micro-interactions |
+| **Frontend Styling** | TailwindCSS 3.4 | Shared design tokens, responsive layouts, and interaction states |
 | **Backend Framework** | NestJS 11.0 | Enterprise Node.js framework with Dependency Injection |
 | **Language** | TypeScript 5.x | Strict end-to-end type safety across client and server |
 | **ORM & Database** | TypeORM 0.3 + MySQL 8.0 | Relational schema, migrations, row-level write locks |

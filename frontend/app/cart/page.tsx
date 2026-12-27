@@ -1,89 +1,28 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
+import { CatalogPhoto, catalogImage } from "@/components/product/catalog-photo";
 import { Card } from "@/components/ui/card";
 import { cartApi, couponApi } from "@/lib/api/services";
 import type { Cart, Coupon } from "@/lib/api/types";
 import { getErrorMessage } from "@/lib/api/client";
 import { formatCurrency } from "@/lib/utils";
 import { useAuth } from "@/providers/auth-provider";
+import { useOrderVoucher } from "@/hooks/use-order-voucher";
+import { loginHref } from "@/lib/auth-navigation";
+import { BUY_NOW_KEY, CART_SELECTION_KEY, saveGuestSelection } from "@/lib/checkout-intent";
 import {
+  CART_UPDATED_EVENT,
   getGuestCartItems,
+  mergeGuestCartToServer,
+  type GuestCartItem,
   guestItemsToCart,
   notifyCartUpdated,
   removeGuestCartItem,
   updateGuestCartItem
 } from "@/lib/guest-cart";
-
-const DEFAULT_COUPONS: Coupon[] = [
-  {
-    id: "c-apple10",
-    code: "APPLE10",
-    discountType: "percentage",
-    discountValue: 10,
-    maxDiscountAmount: 2000000,
-    minOrderValue: 1000000,
-    usageLimit: 500,
-    usedCount: 0,
-    userUsageLimit: 1,
-    startDate: "2026-01-01",
-    endDate: "2028-12-31",
-    isActive: true,
-    createdAt: "2026-01-01",
-    updatedAt: "2026-01-01"
-  },
-  {
-    id: "c-apple500k",
-    code: "APPLE500K",
-    discountType: "fixed",
-    discountValue: 500000,
-    maxDiscountAmount: undefined,
-    minOrderValue: 10000000,
-    usageLimit: 200,
-    usedCount: 0,
-    userUsageLimit: 1,
-    startDate: "2026-01-01",
-    endDate: "2028-12-31",
-    isActive: true,
-    createdAt: "2026-01-01",
-    updatedAt: "2026-01-01"
-  },
-  {
-    id: "c-tech5",
-    code: "TECH5",
-    discountType: "percentage",
-    discountValue: 5,
-    maxDiscountAmount: 1000000,
-    minOrderValue: 5000000,
-    usageLimit: 500,
-    usedCount: 0,
-    userUsageLimit: 2,
-    startDate: "2026-01-01",
-    endDate: "2028-12-31",
-    isActive: true,
-    createdAt: "2026-01-01",
-    updatedAt: "2026-01-01"
-  },
-  {
-    id: "c-welcome10",
-    code: "WELCOME10",
-    discountType: "percentage",
-    discountValue: 10,
-    maxDiscountAmount: 500000,
-    minOrderValue: 200000,
-    usageLimit: 1000,
-    usedCount: 0,
-    userUsageLimit: 1,
-    startDate: "2026-01-01",
-    endDate: "2028-12-31",
-    isActive: true,
-    createdAt: "2026-01-01",
-    updatedAt: "2026-01-01"
-  }
-];
 
 export default function CartPage() {
   const router = useRouter();
@@ -96,43 +35,30 @@ export default function CartPage() {
   const [error, setError] = useState<string | null>(null);
   const [busyItemId, setBusyItemId] = useState<string | null>(null);
 
-  // Voucher states
-  const [voucherCode, setVoucherCode] = useState("");
-  const [availableCoupons, setAvailableCoupons] = useState<Coupon[]>(DEFAULT_COUPONS);
-  const [appliedVoucher, setAppliedVoucher] = useState<{
-    code: string;
-    discountAmount: number;
-    coupon?: Coupon;
-  } | null>(null);
-  const [isApplyingVoucher, setIsApplyingVoucher] = useState(false);
-  const [voucherMessage, setVoucherMessage] = useState<string | null>(null);
+  const [pendingGuest, setPendingGuest] = useState<GuestCartItem[]>([]);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [availableCoupons, setAvailableCoupons] = useState<Coupon[]>([]);
+  const [couponError, setCouponError] = useState(false);
 
-  // Load available coupons
   useEffect(() => {
-    const fetchCoupons = async () => {
-      try {
-        const list = await couponApi.getActiveCoupons();
-        if (list && list.length > 0) {
-          setAvailableCoupons(list);
-        }
-      } catch {
-        // Keeps DEFAULT_COUPONS
-      }
+    let current = true;
+    void couponApi.getActiveCoupons().then((list) => {
+      if (current) { setAvailableCoupons(list); setCouponError(false); }
+    }).catch(() => { if (current) setCouponError(true); });
+    return () => { current = false; };
+  }, [loadAttempt]);
+
+  useEffect(() => {
+    const update = () => setPendingGuest(auth.isAuthenticated ? getGuestCartItems() : []);
+    update();
+    window.addEventListener(CART_UPDATED_EVENT, update);
+    window.addEventListener("storage", update);
+    return () => {
+      window.removeEventListener(CART_UPDATED_EVENT, update);
+      window.removeEventListener("storage", update);
     };
-    void fetchCoupons();
-  }, []);
-
-  // Restore stored voucher
-  useEffect(() => {
-    try {
-      const stored = sessionStorage.getItem("om_applied_voucher");
-      if (stored) {
-        setAppliedVoucher(JSON.parse(stored));
-      }
-    } catch {
-      // Ignore storage read error
-    }
-  }, []);
+  }, [auth.isAuthenticated]);
 
   useEffect(() => {
     if (!auth.isReady) return;
@@ -145,21 +71,28 @@ export default function CartPage() {
       return;
     }
 
+    let current = true;
     const loadCart = async () => {
+      setError(null);
       setIsLoading(true);
       try {
         const response = await cartApi.getCart(auth.accessToken!);
+        if (!current) return;
         setCart(response);
         setSelectedItemIds((response.items ?? []).map((it) => it.id));
       } catch (loadError) {
-        setError(getErrorMessage(loadError, "Không thể tải giỏ hàng"));
+        if (current) {
+          setCart(null);
+          setError(getErrorMessage(loadError, "Không thể tải giỏ hàng"));
+        }
       } finally {
-        setIsLoading(false);
+        if (current) setIsLoading(false);
       }
     };
 
     void loadCart();
-  }, [auth.isReady, auth.accessToken, auth.isAuthenticated]);
+    return () => { current = false; };
+  }, [auth.isReady, auth.accessToken, auth.isAuthenticated, loadAttempt]);
 
   const refreshCart = async () => {
     if (!auth.accessToken) {
@@ -168,7 +101,7 @@ export default function CartPage() {
       const validIds = new Set((guestCart.items ?? []).map((it) => it.id));
       setSelectedItemIds((prev) => {
         const kept = prev.filter((id) => validIds.has(id));
-        return kept.length > 0 ? kept : Array.from(validIds);
+        return kept;
       });
       return;
     }
@@ -178,7 +111,7 @@ export default function CartPage() {
     const validIds = new Set((updated.items ?? []).map((it) => it.id));
     setSelectedItemIds((prev) => {
       const kept = prev.filter((id) => validIds.has(id));
-      return kept.length > 0 ? kept : Array.from(validIds);
+      return kept;
     });
   };
 
@@ -218,98 +151,6 @@ export default function CartPage() {
     }
   };
 
-  const handleApplyVoucher = async (targetCode?: string) => {
-    const rawCode = targetCode || voucherCode;
-    if (!rawCode.trim() || !cart) return;
-    setIsApplyingVoucher(true);
-    setVoucherMessage(null);
-    setError(null);
-
-    const selectedSet = new Set(selectedItemIds);
-    const total = (cart.items ?? [])
-      .filter((it) => selectedSet.has(it.id))
-      .reduce((sum, it) => sum + Number(it.subtotal ?? 0), 0);
-    const code = rawCode.trim().toUpperCase();
-
-    try {
-      if (auth.accessToken) {
-        const res = await couponApi.applyCoupon(auth.accessToken, {
-          code,
-          orderTotal: total
-        });
-        const applied = {
-          code: res.coupon.code,
-          discountAmount: res.discountAmount,
-          coupon: res.coupon
-        };
-        setAppliedVoucher(applied);
-        sessionStorage.setItem("om_applied_voucher", JSON.stringify(applied));
-        setVoucherMessage(`Áp dụng mã ${res.coupon.code} thành công (-${formatCurrency(res.discountAmount)})`);
-      }
-    } catch (err) {
-      // Offline fallback matching database seed rules
-      if (code === "APPLE10") {
-        if (total >= 1000000) {
-          const disc = Math.min(Math.round((total * 10) / 100), 2000000);
-          const applied = { code: "APPLE10", discountAmount: disc };
-          setAppliedVoucher(applied);
-          sessionStorage.setItem("om_applied_voucher", JSON.stringify(applied));
-          setVoucherMessage(`Áp dụng mã APPLE10 thành công (-${formatCurrency(disc)})`);
-        } else {
-          setError("Mã APPLE10 yêu cầu đơn hàng tối thiểu 1.000.000 ₫");
-        }
-      } else if (code === "APPLE500K" || code === "GIAM500K") {
-        if (total >= 10000000) {
-          const applied = { code, discountAmount: 500000 };
-          setAppliedVoucher(applied);
-          sessionStorage.setItem("om_applied_voucher", JSON.stringify(applied));
-          setVoucherMessage(`Áp dụng mã ${code} thành công (-500.000 ₫)`);
-        } else {
-          setError(`Mã ${code} chỉ áp dụng cho đơn từ 10.000.000 ₫`);
-        }
-      } else if (code === "WELCOME10") {
-        if (total >= 200000) {
-          const disc = Math.min(Math.round((total * 10) / 100), 500000);
-          const applied = { code: "WELCOME10", discountAmount: disc };
-          setAppliedVoucher(applied);
-          sessionStorage.setItem("om_applied_voucher", JSON.stringify(applied));
-          setVoucherMessage(`Áp dụng mã WELCOME10 thành công (-${formatCurrency(disc)})`);
-        } else {
-          setError("Mã WELCOME10 yêu cầu đơn hàng tối thiểu 200.000 ₫");
-        }
-      } else if (code === "TECH5") {
-        if (total >= 5000000) {
-          const disc = Math.min(Math.round((total * 5) / 100), 1000000);
-          const applied = { code: "TECH5", discountAmount: disc };
-          setAppliedVoucher(applied);
-          sessionStorage.setItem("om_applied_voucher", JSON.stringify(applied));
-          setVoucherMessage(`Áp dụng mã TECH5 thành công (-${formatCurrency(disc)})`);
-        } else {
-          setError("Mã TECH5 yêu cầu đơn hàng tối thiểu 5.000.000 ₫");
-        }
-      } else {
-        setError(getErrorMessage(err, "Mã giảm giá không hợp lệ hoặc đã hết lượt dùng"));
-      }
-    } finally {
-      setIsApplyingVoucher(false);
-    }
-  };
-
-  const removeVoucher = () => {
-    setAppliedVoucher(null);
-    setVoucherCode("");
-    setVoucherMessage(null);
-    sessionStorage.removeItem("om_applied_voucher");
-  };
-
-  if (!auth.isReady || isLoading) {
-    return (
-      <Card className="py-16 text-center text-sm text-[#86868b]">
-        Đang tải thông tin túi hàng...
-      </Card>
-    );
-  }
-
   const items = cart?.items || [];
   const selectedSet = new Set(selectedItemIds);
   const selectedItems = items.filter((item) => selectedSet.has(item.id));
@@ -331,55 +172,91 @@ export default function CartPage() {
 
   const selectedQuantity = selectedItems.reduce((sum, it) => sum + it.quantity, 0);
   const subtotal = selectedItems.reduce((sum, it) => sum + Number(it.subtotal ?? 0), 0);
+  const { applied: appliedVoucher, apply: handleApplyVoucher, busy: isApplyingVoucher, code: voucherCode,
+    error: voucherError, message: voucherMessage, remove: removeVoucher, setCode: setVoucherCode } =
+    useOrderVoucher(isLoading ? null : subtotal, auth.user?.id, auth.accessToken);
   const discount = appliedVoucher
     ? Math.min(appliedVoucher.discountAmount, subtotal)
     : 0;
   const finalTotal = Math.max(0, subtotal - discount);
 
+  const retrySync = async () => {
+    if (!auth.accessToken || isSyncing) return;
+    setIsSyncing(true);
+    setError(null);
+    try {
+      await mergeGuestCartToServer(auth.accessToken);
+      await refreshCart();
+    } catch (cause) {
+      setError(getErrorMessage(cause, "Chưa đồng bộ được túi hàng."));
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
+  if (!auth.isReady || isLoading) return (
+    <Card role="status" className="py-16 text-center text-sm text-slate">Đang tải túi hàng…</Card>
+  );
+
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="page-heading flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-[#1d1d1f]">Túi hàng của bạn</h1>
-          <p className="text-xs text-[#86868b] mt-1">
+          <h1 className="page-title">Túi hàng của bạn</h1>
+          <p className="mt-2 text-sm text-slate">
             {items.length === 0
               ? "Túi hàng trống"
               : `Bạn đang có ${cart?.totalItems ?? items.length} sản phẩm`}
           </p>
         </div>
-        <Link href="/">
-          <Button variant="secondary" size="sm" className="text-xs">
+        <ButtonLink href="/" variant="secondary" size="sm" className="text-xs">
             Tiếp tục mua sắm
-          </Button>
-        </Link>
+          </ButtonLink>
       </div>
 
       {isGuest && items.length > 0 && (
-        <Card className="border-[#0071e3]/20 bg-[#0071e3]/5 py-3 px-4 flex flex-wrap items-center justify-between gap-2 text-xs text-[#0071e3]">
+        <Card className="border-moss/20 bg-moss/5 py-3 px-4 flex flex-wrap items-center justify-between gap-2 text-xs text-moss">
           <span className="font-medium">
             Bạn đang xem giỏ hàng khách vãng lai. Đăng nhập để tự động đồng bộ giỏ hàng vào tài khoản và tiến hành đặt hàng.
           </span>
-          <Button size="sm" onClick={() => router.push("/login")} className="rounded-full text-xs">
+          <Button size="sm" onClick={() => router.push(loginHref("/cart"))} className="rounded-full text-xs">
             Đăng nhập ngay
           </Button>
         </Card>
       )}
 
+      {pendingGuest.length > 0 && (
+        <Card className="space-y-3">
+          <p role="status" className="font-semibold">Một số sản phẩm trong túi khách chưa được đồng bộ.</p>
+          <ul className="space-y-2 text-sm">
+            {pendingGuest.map((row) => (
+              <li key={row.id} className="flex flex-wrap items-center justify-between gap-2">
+                <span className="min-w-0 break-words">{row.productName} · {row.sku} × {row.quantity}</span>
+                <Button size="sm" variant="ghost" disabled={isSyncing} aria-label={"Bỏ " + row.productName + " khỏi túi khách"}
+                  onClick={() => removeGuestCartItem(row.id)}>Bỏ khỏi túi khách</Button>
+              </li>
+            ))}
+          </ul>
+          <Button size="sm" variant="secondary" loading={isSyncing} onClick={() => void retrySync()}>Thử đồng bộ lại</Button>
+        </Card>
+      )}
+
       {voucherMessage && (
-        <Card className="border-[#30d158]/20 bg-[#30d158]/5 py-3 px-4 text-xs font-semibold text-[#30d158]">
+        <Card role="status" className="border-success/20 bg-success/5 py-3 px-4 text-xs font-semibold text-success">
           {voucherMessage}
         </Card>
       )}
 
       {error && (
-        <Card className="border-[#ff3b30]/20 bg-[#ff3b30]/5 py-3 px-4 text-xs font-semibold text-[#ff3b30]">
-          {error}
+        <Card role="alert" className="space-y-2 border-rose-200 bg-rose-50 py-3 text-sm text-rose-800">
+          <p>{error}</p>
+          {!cart && <Button size="sm" variant="secondary" onClick={() => setLoadAttempt((value) => value + 1)}>Thử tải lại</Button>}
         </Card>
       )}
 
-      {items.length === 0 ? (
+      {!cart && error ? null : items.length === 0 ? (
         <Card className="py-20 text-center space-y-4">
-          <div className="h-12 w-12 rounded-full bg-black/[0.04] mx-auto grid place-items-center text-[#86868b]">
+          <div className="h-12 w-12 rounded-full bg-black/[0.04] mx-auto grid place-items-center text-slate">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75">
               <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
               <line x1="3" y1="6" x2="21" y2="6" />
@@ -387,30 +264,28 @@ export default function CartPage() {
             </svg>
           </div>
           <div>
-            <p className="text-sm font-semibold text-[#1d1d1f]">Chưa có sản phẩm nào trong túi</p>
-            <p className="text-xs text-[#86868b] mt-1">Khám phá các thiết bị Apple đỉnh cao ngay hôm nay.</p>
+            <p className="text-sm font-semibold text-ink">Chưa có sản phẩm nào trong túi</p>
+            <p className="text-xs text-slate mt-1">Khám phá các thiết bị Apple đỉnh cao ngay hôm nay.</p>
           </div>
-          <Link href="/">
-            <Button size="sm">Xem sản phẩm</Button>
-          </Link>
+          <ButtonLink href="/" size="sm">Xem sản phẩm</ButtonLink>
         </Card>
       ) : (
-        <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
           {/* Cart Items List */}
           <div className="space-y-3">
-            <Card className="px-4 py-2.5 flex items-center justify-between text-xs">
-              <label className="flex items-center gap-2.5 font-semibold text-[#1d1d1f] cursor-pointer">
+            <Card className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs">
+              <label className="flex items-center gap-2.5 font-semibold text-ink cursor-pointer">
                 <input
                   type="checkbox"
                   checked={allSelected}
                   onChange={toggleSelectAll}
-                  className="h-4 w-4 rounded accent-[#0071e3]"
+                  className="h-4 w-4 rounded accent-moss"
                 />
                 <span>
                   Chọn tất cả ({selectedItems.length}/{items.length} sản phẩm)
                 </span>
               </label>
-              <span className="text-[#86868b]">
+              <span className="text-slate">
                 Các sản phẩm không chọn sẽ được giữ lại trong túi
               </span>
             </Card>
@@ -424,14 +299,13 @@ export default function CartPage() {
               const imgUrl =
                 item.variant?.imageUrl ||
                 item.variant?.product?.primaryImage ||
-                item.product?.primaryImage ||
-                "https://images.unsplash.com/photo-1695048133142-1a20484d2569?w=300";
+                item.product?.primaryImage;
 
               return (
                 <Card
                   key={item.id}
                   className={`p-4 flex flex-col sm:flex-row items-center gap-4 transition ${
-                    isChecked ? "border-black/[0.1]" : "opacity-65"
+                    isChecked ? "border-mist" : "opacity-65"
                   }`}
                 >
                   <input
@@ -439,49 +313,46 @@ export default function CartPage() {
                     aria-label={`Chọn ${productName}`}
                     checked={isChecked}
                     onChange={() => toggleSelectItem(item.id)}
-                    className="h-4 w-4 shrink-0 rounded accent-[#0071e3] cursor-pointer"
+                    className="h-4 w-4 shrink-0 rounded accent-moss cursor-pointer"
                   />
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={imgUrl}
-                    alt={productName}
-                    className="h-20 w-20 rounded-[14px] bg-[#fbfbfd] border border-black/[0.06] object-contain p-2"
-                  />
+                  <div className="grid h-20 w-20 shrink-0 place-items-center overflow-hidden rounded-xl border border-mist bg-panel p-2">
+                    <CatalogPhoto source={catalogImage(productName, imgUrl)} thumbnail sizes="80px" className="h-full w-full object-contain" />
+                  </div>
 
                   <div className="flex-1 min-w-0 space-y-1 text-center sm:text-left">
-                    <h2 className="text-sm font-bold text-[#1d1d1f] truncate">{productName}</h2>
+                    <h2 className="text-sm font-bold text-ink truncate">{productName}</h2>
                     {optionTags.length > 0 && (
                       <div className="flex flex-wrap items-center justify-center sm:justify-start gap-1.5">
                         {optionTags.map((opt, idx) => (
                           <span
                             key={`${opt.optionType}-${opt.value}-${idx}`}
-                            className="inline-flex items-center rounded-full border border-black/[0.08] bg-[#fbfbfd] px-2 py-0.5 text-[10.5px] font-medium text-[#1d1d1f]"
+                            className="inline-flex items-center rounded-full border border-mist bg-panel px-2 py-0.5 text-[10.5px] font-medium text-ink"
                           >
                             {opt.value}
                           </span>
                         ))}
                       </div>
                     )}
-                    <p className="font-mono text-[11px] text-[#86868b]">SKU: {sku}</p>
-                    <p className="text-xs font-semibold text-[#1d1d1f] [font-variant-numeric:tabular-nums]">
+                    <p className="font-mono text-[11px] text-slate">SKU: {sku}</p>
+                    <p className="text-xs font-semibold text-ink [font-variant-numeric:tabular-nums]">
                       {formatCurrency(unitPrice)}
                     </p>
                   </div>
 
                   <div className="flex items-center gap-3">
-                    <div className="flex items-center rounded-full border border-black/[0.08] bg-[#fbfbfd] p-1">
+                    <div className="flex items-center rounded-full border border-mist bg-panel p-1">
                       <button
                         type="button"
                         aria-label="Giảm"
                         disabled={busyItemId === item.id || item.quantity <= 1}
                         onClick={() => void updateQuantity(item.id, item.quantity - 1)}
-                        className="h-6 w-6 grid place-items-center rounded-full text-xs text-[#6e6e73] hover:text-[#1d1d1f] disabled:opacity-30"
+                        className="h-6 w-6 grid place-items-center rounded-full text-xs text-slate hover:text-ink disabled:opacity-30"
                       >
                         <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                           <line x1="5" y1="12" x2="19" y2="12" />
                         </svg>
                       </button>
-                      <span className="min-w-[20px] text-center text-xs font-bold text-[#1d1d1f]">
+                      <span className="min-w-[20px] text-center text-xs font-bold text-ink">
                         {item.quantity}
                       </span>
                       <button
@@ -489,7 +360,7 @@ export default function CartPage() {
                         aria-label="Tăng"
                         disabled={busyItemId === item.id}
                         onClick={() => void updateQuantity(item.id, item.quantity + 1)}
-                        className="h-6 w-6 grid place-items-center rounded-full text-xs text-[#6e6e73] hover:text-[#1d1d1f] disabled:opacity-30"
+                        className="h-6 w-6 grid place-items-center rounded-full text-xs text-slate hover:text-ink disabled:opacity-30"
                       >
                         <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                           <line x1="12" y1="5" x2="12" y2="19" />
@@ -498,7 +369,7 @@ export default function CartPage() {
                       </button>
                     </div>
 
-                    <div className="min-w-[100px] text-right text-sm font-bold text-[#1d1d1f] [font-variant-numeric:tabular-nums]">
+                    <div className="min-w-[100px] text-right text-sm font-bold text-ink [font-variant-numeric:tabular-nums]">
                       {formatCurrency(item.subtotal)}
                     </div>
 
@@ -507,7 +378,7 @@ export default function CartPage() {
                       aria-label="Xóa"
                       disabled={busyItemId === item.id}
                       onClick={() => void removeItem(item.id)}
-                      className="p-1.5 text-[#86868b] hover:text-[#ff3b30] transition"
+                      className="p-1.5 text-slate hover:text-danger transition"
                     >
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75">
                         <path d="M3 6h18" />
@@ -522,13 +393,13 @@ export default function CartPage() {
           </div>
 
           {/* Cart Summary & Voucher Box */}
-          <div className="space-y-4">
+          <div className="commerce-summary min-w-0 self-start space-y-4">
             <Card className="space-y-4 p-5">
               <div className="flex items-center justify-between">
-                <h2 className="text-xs font-bold uppercase tracking-wider text-[#86868b]">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-slate">
                   Mã khuyến mãi & Ưu đãi
                 </h2>
-                <span className="flex items-center gap-1 rounded-full bg-[#0071e3]/10 px-2 py-0.5 text-[10px] font-bold text-[#0071e3]">
+                <span className="flex items-center gap-1 rounded-full bg-moss/10 px-2 py-0.5 text-[10px] font-bold text-moss">
                   <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
                     <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" />
                     <line x1="7" y1="7" x2="7.01" y2="7" />
@@ -539,23 +410,23 @@ export default function CartPage() {
 
               {/* Applied Voucher or Input Pill */}
               {appliedVoucher ? (
-                <div className="flex items-center justify-between rounded-[14px] border border-[#30d158]/30 bg-[#30d158]/10 p-3">
+                <div className="flex items-center justify-between rounded-[14px] border border-success/30 bg-success/10 p-3">
                   <div className="flex items-center gap-2.5">
-                    <div className="h-7 w-7 rounded-full bg-[#30d158] grid place-items-center text-white shrink-0">
+                    <div className="h-7 w-7 rounded-full bg-success grid place-items-center text-white shrink-0">
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
                         <path d="M20 6 9 17l-5-5" />
                       </svg>
                     </div>
                     <div>
                       <div className="flex items-center gap-1.5">
-                        <span className="font-mono text-xs font-bold text-[#1d1d1f] tracking-wide">
+                        <span className="font-mono text-xs font-bold text-ink tracking-wide">
                           {appliedVoucher.code}
                         </span>
-                        <span className="rounded bg-[#30d158]/20 px-1.5 py-0.5 text-[10px] font-bold text-[#30d158]">
+                        <span className="rounded bg-success/20 px-1.5 py-0.5 text-[10px] font-bold text-success">
                           Đã áp dụng
                         </span>
                       </div>
-                      <p className="text-xs font-semibold text-[#30d158] mt-0.5 [font-variant-numeric:tabular-nums]">
+                      <p className="text-xs font-semibold text-success mt-0.5 [font-variant-numeric:tabular-nums]">
                         Giảm -{formatCurrency(appliedVoucher.discountAmount)}
                       </p>
                     </div>
@@ -564,7 +435,7 @@ export default function CartPage() {
                     type="button"
                     onClick={removeVoucher}
                     aria-label="Gỡ mã"
-                    className="text-xs font-semibold text-[#86868b] hover:text-[#ff3b30] px-2 py-1 transition"
+                    className="text-xs font-semibold text-slate hover:text-danger px-2 py-1 transition"
                   >
                     Gỡ bỏ
                   </button>
@@ -575,13 +446,14 @@ export default function CartPage() {
                     type="text"
                     value={voucherCode}
                     onChange={(e) => setVoucherCode(e.target.value)}
-                    placeholder="Nhập mã ưu đãi (ví dụ: APPLE10)"
-                    className="h-10 flex-1 rounded-full border border-black/[0.08] bg-[#fbfbfd] px-4 text-xs uppercase font-mono text-[#1d1d1f] placeholder:normal-case placeholder:font-sans placeholder:text-[#86868b] focus:border-[#0071e3] focus:outline-none"
+                    aria-label="Mã giảm giá"
+                    placeholder="Nhập mã ưu đãi"
+                    className="h-10 min-w-0 flex-1 rounded-full border border-mist bg-panel px-4 text-xs uppercase font-mono text-ink placeholder:normal-case placeholder:font-sans placeholder:text-slate focus:border-moss focus:outline-none"
                   />
                   <Button
                     size="sm"
                     variant="secondary"
-                    disabled={!voucherCode.trim() || isApplyingVoucher}
+                    disabled={isGuest || !voucherCode.trim() || isApplyingVoucher || selectedItems.length === 0}
                     onClick={() => void handleApplyVoucher()}
                     className="h-10 px-4 text-xs font-semibold rounded-full"
                   >
@@ -590,9 +462,14 @@ export default function CartPage() {
                 </div>
               )}
 
-              {/* Available Coupons List (Apple Liquid Glass Cards) */}
-              <div className="space-y-2 pt-2 border-t border-black/[0.06]">
-                <div className="flex items-center justify-between text-[11px] text-[#86868b]">
+              {isGuest && <p className="text-sm text-slate">Đăng nhập để áp dụng mã giảm giá.</p>}
+              {voucherError && <p role="alert" className="text-sm text-rose-800">{voucherError}</p>}
+              {couponError && (
+                <Button size="sm" variant="ghost" onClick={() => setLoadAttempt((value) => value + 1)}>Thử tải ưu đãi lại</Button>
+              )}
+              {availableCoupons.length > 0 && (
+              <div className="space-y-2 pt-2 border-t border-mist">
+                <div className="flex items-center justify-between text-[11px] text-slate">
                   <span className="font-medium">Ưu đãi có sẵn dành cho bạn</span>
                   <span>(Chọn 1-click)</span>
                 </div>
@@ -618,22 +495,22 @@ export default function CartPage() {
                         key={coupon.id}
                         className={`rounded-[14px] border p-2.5 transition-all text-xs flex items-center justify-between gap-2.5 ${
                           isSelected
-                            ? "border-[#30d158] bg-[#30d158]/5"
+                            ? "border-success bg-success/5"
                             : isEligible
-                            ? "border-black/[0.08] bg-[#fbfbfd] hover:border-[#0071e3]/40 hover:bg-white"
-                            : "border-black/[0.04] bg-black/[0.01] opacity-60"
+                            ? "border-mist bg-panel hover:border-moss/40 hover:bg-white"
+                            : "border-mist bg-black/[0.01] opacity-60"
                         }`}
                       >
                         <div className="min-w-0 space-y-0.5">
                           <div className="flex items-center gap-1.5">
-                            <span className="font-mono font-bold text-[#1d1d1f] tracking-wide">
+                            <span className="font-mono font-bold text-ink tracking-wide">
                               {coupon.code}
                             </span>
-                            <span className="font-semibold text-[#0071e3] text-[11px]">
+                            <span className="font-semibold text-moss text-[11px]">
                               {discountText}
                             </span>
                           </div>
-                          <p className="text-[10px] text-[#86868b]">
+                          <p className="text-[10px] text-slate">
                             {minOrder > 0
                               ? `Đơn tối thiểu ${formatCurrency(minOrder)}`
                               : "Áp dụng cho mọi giá trị đơn"}
@@ -641,7 +518,7 @@ export default function CartPage() {
                         </div>
 
                         {isSelected ? (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#30d158] shrink-0">
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-success shrink-0">
                             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
                               <path d="M20 6 9 17l-5-5" />
                             </svg>
@@ -651,13 +528,13 @@ export default function CartPage() {
                           <button
                             type="button"
                             onClick={() => void handleApplyVoucher(coupon.code)}
-                            disabled={isApplyingVoucher}
-                            className="rounded-full bg-[#0071e3] px-3 py-1 text-[11px] font-semibold text-white transition hover:bg-[#0077ed] active:scale-95 shrink-0"
+                            disabled={isGuest || isApplyingVoucher || selectedItems.length === 0}
+                            className="rounded-full bg-moss px-3 py-1 text-[11px] font-semibold text-white transition hover:bg-moss-strong active:scale-95 shrink-0"
                           >
                             Áp dụng
                           </button>
                         ) : (
-                          <span className="text-[10px] text-[#86868b] text-right shrink-0">
+                          <span className="text-[10px] text-slate text-right shrink-0">
                             Cần thêm {formatCurrency(diffToEligible)}
                           </span>
                         )}
@@ -667,20 +544,22 @@ export default function CartPage() {
                 </div>
               </div>
 
+              )}
+
               {/* Price Calculation Summary */}
-              <div className="border-t border-black/[0.06] pt-4 space-y-2.5 text-xs text-[#6e6e73]">
+              <div className="border-t border-mist pt-4 space-y-2.5 text-xs text-slate">
                 <div className="flex items-center justify-between">
                   <span>Sản phẩm đã chọn:</span>
-                  <span className="font-semibold text-[#1d1d1f]">{selectedQuantity}</span>
+                  <span className="font-semibold text-ink">{selectedQuantity}</span>
                 </div>
                 <div className="flex items-center justify-between">
                   <span>Tạm tính:</span>
-                  <span className="font-semibold text-[#1d1d1f] [font-variant-numeric:tabular-nums]">
+                  <span className="font-semibold text-ink [font-variant-numeric:tabular-nums]">
                     {formatCurrency(subtotal)}
                   </span>
                 </div>
                 {appliedVoucher && (
-                  <div className="flex items-center justify-between text-[#30d158] font-semibold">
+                  <div className="flex items-center justify-between text-success font-semibold">
                     <span className="flex items-center gap-1">
                       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                         <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" />
@@ -693,9 +572,9 @@ export default function CartPage() {
                     </span>
                   </div>
                 )}
-                <div className="border-t border-black/[0.06] pt-2.5 flex items-center justify-between text-sm">
-                  <span className="font-bold text-[#1d1d1f]">Tổng thanh toán:</span>
-                  <span className="text-base font-bold text-[#1d1d1f] [font-variant-numeric:tabular-nums]">
+                <div className="border-t border-mist pt-2.5 flex items-center justify-between text-sm">
+                  <span className="font-bold text-ink">Tổng thanh toán:</span>
+                  <span className="text-base font-bold text-ink [font-variant-numeric:tabular-nums]">
                     {formatCurrency(finalTotal)}
                   </span>
                 </div>
@@ -703,25 +582,23 @@ export default function CartPage() {
 
               <Button
                 size="lg"
-                disabled={selectedItems.length === 0}
+                disabled={selectedItems.length === 0 || isApplyingVoucher || isSyncing}
                 className="w-full text-sm font-semibold rounded-full"
                 onClick={() => {
                   if (selectedItems.length === 0) return;
-                  if (appliedVoucher) {
-                    sessionStorage.setItem("om_applied_voucher", JSON.stringify(appliedVoucher));
-                  } else {
-                    sessionStorage.removeItem("om_applied_voucher");
+                  try {
+                    sessionStorage.removeItem(BUY_NOW_KEY);
+                    if (isGuest) {
+                      sessionStorage.removeItem(CART_SELECTION_KEY);
+                      saveGuestSelection(selectedItems.flatMap((item) => item.variant ? [item.variant.id] : []));
+                      router.push(loginHref("/checkout"));
+                    } else {
+                      sessionStorage.setItem(CART_SELECTION_KEY, JSON.stringify(selectedItems.map((item) => item.id)));
+                      router.push("/checkout");
+                    }
+                  } catch {
+                    setError("Chưa lưu được sản phẩm đã chọn. Vui lòng thử lại.");
                   }
-                  if (isGuest) {
-                    router.push("/login");
-                    return;
-                  }
-                  sessionStorage.removeItem("om_buy_now_item");
-                  sessionStorage.setItem(
-                    "om_checkout_cart_item_ids",
-                    JSON.stringify(selectedItems.map((it) => it.id))
-                  );
-                  router.push("/checkout");
                 }}
               >
                 {selectedItems.length === 0

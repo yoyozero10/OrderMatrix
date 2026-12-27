@@ -23,7 +23,7 @@ type AuthContextValue = AuthState & {
   isReady: boolean;
   isAuthenticated: boolean;
   isAdmin: boolean;
-  setLoginSession: (payload: LoginResponse) => void;
+  setLoginSession: (payload: LoginResponse) => Promise<Record<string, string>>;
   refreshProfile: () => Promise<void>;
   logout: () => Promise<void>;
 };
@@ -60,14 +60,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const setLoginSession = useCallback(
-    (payload: LoginResponse) => {
+    async (payload: LoginResponse) => {
       persist({
         user: payload.user,
         accessToken: payload.accessToken,
         refreshToken: payload.refreshToken
       });
       // Tự động gộp giỏ hàng khách vãng lai (localStorage) vào giỏ hàng DB ngay khi đăng nhập
-      void mergeGuestCartToServer(payload.accessToken).finally(() => {
+      return mergeGuestCartToServer(payload.accessToken).finally(() => {
         notifyCartUpdated();
       });
     },

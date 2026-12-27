@@ -9,13 +9,13 @@ type MetricCardProps = {
 
 export function MetricCard({ label, value, hint, emphasize = false }: MetricCardProps) {
   return (
-    <Card className="space-y-1">
-      <p className="text-xs font-bold uppercase tracking-[0.17em] text-slate">{label}</p>
+    <Card className={emphasize ? "min-w-0 space-y-2 !border-moss/20 !bg-wash" : "min-w-0 space-y-2"}>
+      <p className="text-sm font-semibold text-slate">{label}</p>
       <p
-        className={`font-heading font-black text-ink ${
+        className={`font-heading break-words font-bold tabular-nums text-ink ${
           emphasize
-            ? "text-[clamp(2.2rem,3vw,3.2rem)] leading-[1.05] break-words"
-            : "text-3xl"
+            ? "text-[clamp(1.5rem,2.1vw,1.9rem)] leading-tight text-moss"
+            : "text-2xl"
         }`}
       >
         {value}

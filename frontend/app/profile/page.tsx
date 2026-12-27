@@ -247,36 +247,38 @@ export default function ProfilePage() {
   return (
     <div className="space-y-6">
       <SectionHeading
-        eyebrow="Tài khoản"
         title="Hồ sơ & Sổ địa chỉ"
         description="Cập nhật thông tin cá nhân, mật khẩu và quản lý địa chỉ nhận hàng cho thanh toán nhanh."
       />
 
-      {error ? <Card className="border-rose-200 bg-rose-50 py-3 text-sm text-rose-700">{error}</Card> : null}
-      {notice ? <Card className="border-emerald-200 bg-emerald-50 py-3 text-sm text-emerald-700">{notice}</Card> : null}
+      {error ? <Card role="alert" className="border-rose-200 bg-rose-50 py-3 text-sm text-rose-700">{error}</Card> : null}
+      {notice ? <Card role="status" className="border-emerald-200 bg-emerald-50 py-3 text-sm text-emerald-700">{notice}</Card> : null}
 
       <div className="grid gap-5 lg:grid-cols-2">
         <Card className="space-y-4">
           <p className="text-xs font-bold uppercase tracking-[0.17em] text-slate">Thông tin cá nhân</p>
           <form className="space-y-3" onSubmit={saveProfile}>
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold uppercase tracking-[0.14em] text-slate">Họ và tên</label>
-              <Input
+              <label htmlFor="profile-name" className="text-sm font-semibold text-ink">Họ và tên</label>
+              <Input id="profile-name"
+                aria-label="Họ và tên"
                 required
                 value={profileForm.fullName}
                 onChange={(event) => setProfileForm((prev) => ({ ...prev, fullName: event.target.value }))}
               />
             </div>
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold uppercase tracking-[0.14em] text-slate">Số điện thoại</label>
-              <Input
+              <label htmlFor="profile-phone" className="text-sm font-semibold text-ink">Số điện thoại</label>
+              <Input id="profile-phone"
+                aria-label="Số điện thoại"
                 value={profileForm.phone}
                 onChange={(event) => setProfileForm((prev) => ({ ...prev, phone: event.target.value }))}
               />
             </div>
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold uppercase tracking-[0.14em] text-slate">Avatar URL</label>
-              <Input
+              <label htmlFor="profile-avatar" className="text-sm font-semibold text-ink">Avatar URL</label>
+              <Input id="profile-avatar"
+                aria-label="Đường dẫn ảnh đại diện"
                 type="url"
                 placeholder="https://example.com/avatar.jpg"
                 value={profileForm.avatar}
@@ -318,8 +320,9 @@ export default function ProfilePage() {
           <p className="text-xs font-bold uppercase tracking-[0.17em] text-slate">Bảo mật</p>
           <form className="space-y-3" onSubmit={savePassword}>
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold uppercase tracking-[0.14em] text-slate">Mật khẩu hiện tại</label>
-              <Input
+              <label htmlFor="password-current" className="text-sm font-semibold text-ink">Mật khẩu hiện tại</label>
+              <Input id="password-current"
+                aria-label="Mật khẩu hiện tại"
                 type="password"
                 required
                 value={passwordForm.oldPassword}
@@ -329,8 +332,9 @@ export default function ProfilePage() {
               />
             </div>
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold uppercase tracking-[0.14em] text-slate">Mật khẩu mới</label>
-              <Input
+              <label htmlFor="password-new" className="text-sm font-semibold text-ink">Mật khẩu mới</label>
+              <Input id="password-new"
+                aria-label="Mật khẩu mới"
                 type="password"
                 required
                 minLength={6}
@@ -341,10 +345,11 @@ export default function ProfilePage() {
               />
             </div>
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold uppercase tracking-[0.14em] text-slate">
+              <label htmlFor="password-confirmation" className="text-sm font-semibold text-ink">
                 Xác nhận mật khẩu mới
               </label>
-              <Input
+              <Input id="password-confirmation"
+                aria-label="Xác nhận mật khẩu mới"
                 type="password"
                 required
                 value={passwordForm.confirmPassword}
@@ -367,22 +372,22 @@ export default function ProfilePage() {
             <p className="text-xs font-bold uppercase tracking-[0.17em] text-slate">
               Sổ địa chỉ giao hàng
             </p>
-            <p className="text-xs text-[#6e6e73] mt-0.5">
+            <p className="text-xs text-slate mt-0.5">
               Địa chỉ mặc định sẽ được điền sẵn tự động khi bạn đặt hàng.
             </p>
           </div>
-          <span className="rounded-full bg-black/[0.04] px-3 py-1 text-xs font-semibold text-[#1d1d1f]">
+          <span className="rounded-full bg-black/[0.04] px-3 py-1 text-xs font-semibold text-ink">
             {addresses.length} địa chỉ đã lưu
           </span>
         </div>
 
         {addressError ? (
-          <Card className="border-rose-200 bg-rose-50 py-2.5 text-xs text-rose-700">
+          <Card role="alert" className="border-rose-200 bg-rose-50 py-2.5 text-xs text-rose-700">
             {addressError}
           </Card>
         ) : null}
         {addressNotice ? (
-          <Card className="border-emerald-200 bg-emerald-50 py-2.5 text-xs text-emerald-700">
+          <Card role="status" className="border-emerald-200 bg-emerald-50 py-2.5 text-xs text-emerald-700">
             {addressNotice}
           </Card>
         ) : null}
@@ -393,7 +398,7 @@ export default function ProfilePage() {
             {isLoadingAddresses ? (
               <p className="text-xs text-slate">Đang tải sổ địa chỉ...</p>
             ) : addresses.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-black/15 bg-[#fbfbfd] p-6 text-center text-xs text-[#6e6e73]">
+              <div className="rounded-xl border border-dashed border-black/15 bg-panel p-6 text-center text-xs text-slate">
                 Bạn chưa lưu địa chỉ giao hàng nào. Hãy thêm địa chỉ đầu tiên ở biểu mẫu bên cạnh.
               </div>
             ) : (
@@ -407,17 +412,17 @@ export default function ProfilePage() {
                     className={cn(
                       "rounded-2xl border p-4 space-y-2 transition",
                       addr.isDefault
-                        ? "border-[#0071e3]/40 bg-[#0071e3]/[0.03]"
-                        : "border-black/[0.08] bg-white"
+                        ? "border-moss/40 bg-moss/[0.03]"
+                        : "border-mist bg-white"
                     )}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
-                        <span className="rounded-full bg-black/[0.05] px-2.5 py-0.5 text-[11px] font-semibold text-[#1d1d1f]">
+                        <span className="rounded-full bg-black/[0.05] px-2.5 py-0.5 text-[11px] font-semibold text-ink">
                           {addr.label}
                         </span>
                         {addr.isDefault && (
-                          <span className="rounded-full bg-[#0071e3]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#0071e3]">
+                          <span className="rounded-full bg-moss/10 px-2.5 py-0.5 text-[11px] font-semibold text-moss">
                             Mặc định
                           </span>
                         )}
@@ -452,10 +457,10 @@ export default function ProfilePage() {
                     </div>
 
                     <div className="text-xs space-y-0.5">
-                      <p className="font-semibold text-[#1d1d1f]">
-                        {addr.fullName} · <span className="font-normal text-[#6e6e73]">{addr.phone}</span>
+                      <p className="font-semibold text-ink">
+                        {addr.fullName} · <span className="font-normal text-slate">{addr.phone}</span>
                       </p>
-                      <p className="text-[#6e6e73]">{fullAddress}</p>
+                      <p className="text-slate">{fullAddress}</p>
                     </div>
                   </div>
                 );
@@ -465,32 +470,36 @@ export default function ProfilePage() {
 
           {/* Add / Edit Address Form */}
           <form
-            className="rounded-2xl border border-black/[0.08] bg-[#fbfbfd] p-4 space-y-3"
+            className="rounded-2xl border border-mist bg-panel p-4 space-y-3"
             onSubmit={saveAddress}
           >
-            <p className="text-xs font-bold uppercase tracking-wider text-[#1d1d1f]">
+            <p className="text-xs font-bold uppercase tracking-wider text-ink">
               {addressForm.id ? "Cập nhật địa chỉ" : "Thêm địa chỉ mới"}
             </p>
 
             <div className="grid gap-2.5 sm:grid-cols-2">
               <Input
+                aria-label="Nhãn địa chỉ"
                 placeholder="Nhãn (Nhà riêng, Công ty...)"
                 value={addressForm.label}
                 onChange={(e) => setAddressForm((prev) => ({ ...prev, label: e.target.value }))}
               />
               <Input
+                aria-label="Họ tên người nhận"
                 required
                 placeholder="Họ và tên người nhận"
                 value={addressForm.fullName}
                 onChange={(e) => setAddressForm((prev) => ({ ...prev, fullName: e.target.value }))}
               />
               <Input
+                aria-label="Điện thoại người nhận"
                 required
                 placeholder="Số điện thoại"
                 value={addressForm.phone}
                 onChange={(e) => setAddressForm((prev) => ({ ...prev, phone: e.target.value }))}
               />
               <Input
+                aria-label="Tỉnh hoặc thành phố"
                 required
                 placeholder="Tỉnh / Thành phố"
                 value={addressForm.city}
@@ -498,6 +507,7 @@ export default function ProfilePage() {
               />
               <div className="sm:col-span-2">
                 <Input
+                  aria-label="Số nhà và tên đường"
                   required
                   placeholder="Số nhà, tên đường"
                   value={addressForm.address}
@@ -505,18 +515,20 @@ export default function ProfilePage() {
                 />
               </div>
               <Input
+                aria-label="Phường hoặc xã"
                 placeholder="Phường / Xã"
                 value={addressForm.ward}
                 onChange={(e) => setAddressForm((prev) => ({ ...prev, ward: e.target.value }))}
               />
               <Input
+                aria-label="Quận hoặc huyện"
                 placeholder="Quận / Huyện"
                 value={addressForm.district}
                 onChange={(e) => setAddressForm((prev) => ({ ...prev, district: e.target.value }))}
               />
             </div>
 
-            <label className="flex items-center gap-2 text-xs text-[#1d1d1f]">
+            <label className="flex items-center gap-2 text-xs text-ink">
               <input
                 type="checkbox"
                 checked={addressForm.isDefault}

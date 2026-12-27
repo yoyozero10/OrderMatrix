@@ -1,19 +1,10 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { DM_Sans, Space_Grotesk } from "next/font/google";
+import Link from "next/link";
 import "@/app/globals.css";
 import { AppProviders } from "@/providers/app-providers";
 import { MainHeader } from "@/components/layout/main-header";
-
-const bodyFont = DM_Sans({
-  subsets: ["latin"],
-  variable: "--font-body"
-});
-
-const headingFont = Space_Grotesk({
-  subsets: ["latin"],
-  variable: "--font-heading"
-});
+import { Brand } from "@/components/layout/brand";
 
 export const metadata: Metadata = {
   title: {
@@ -21,7 +12,7 @@ export const metadata: Metadata = {
     template: "%s | OrderMatrix"
   },
   description:
-    "Nền tảng thương mại điện tử hiệu năng cao với ma trận biến thể SKU đa chiều, kiểm soát tồn kho giao dịch nguyên tử và trải nghiệm Apple Liquid Glass.",
+    "Khám phá thiết bị Apple, chọn màu sắc và cấu hình phù hợp, lưu sản phẩm yêu thích và theo dõi đơn hàng tại OrderMatrix.",
   keywords: [
     "OrderMatrix",
     "Apple Store",
@@ -51,13 +42,24 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="vi">
-      <body className={`${bodyFont.variable} ${headingFont.variable}`}>
+      <body>
         <AppProviders>
-          <div className="min-h-screen">
+          <a href="#main-content" className="skip-link">Chuyển đến nội dung</a>
+          <div className="site-shell">
             <MainHeader />
-            <main className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
+            <main id="main-content" className="site-width site-main" tabIndex={-1}>
               {children}
             </main>
+            <footer className="site-footer">
+              <div className="site-width footer-inner">
+                <Brand />
+                <nav aria-label="Liên kết cuối trang">
+                  <Link href="/">Sản phẩm</Link>
+                  <Link href="/orders">Đơn hàng</Link>
+                  <Link href="/profile">Tài khoản</Link>
+                </nav>
+              </div>
+            </footer>
           </div>
         </AppProviders>
       </body>

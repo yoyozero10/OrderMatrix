@@ -523,8 +523,7 @@ export interface AddProductImageRequest {
 }
 
 export interface AddToCartRequest {
-  variantId?: string;
-  productId?: string;
+  variantId: string;
   quantity: number;
 }
 

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -11,10 +11,20 @@ import { StatusPill } from "@/components/order/status-pill";
 import { adminApi } from "@/lib/api/services";
 import { getErrorMessage } from "@/lib/api/client";
 import type { AdminOrderSummary, OrderStatus, PaginationMeta } from "@/lib/api/types";
-import { ORDER_STATUS_OPTIONS } from "@/lib/constants";
+import { ORDER_STATUS_LABELS, ORDER_STATUS_OPTIONS } from "@/lib/constants";
 import { getShippingMethodLabel } from "@/lib/shipping";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { useRequireAuth } from "@/hooks/use-require-auth";
+
+const NEXT_STATUS: Record<OrderStatus, OrderStatus[]> = {
+  pending: ["processing", "cancelled"],
+  processing: ["shipping", "cancelled"],
+  shipping: ["completed"],
+  completed: ["return_requested"],
+  return_requested: ["refunded", "completed"],
+  refunded: [],
+  cancelled: []
+};
 
 export default function AdminOrdersPage() {
   const auth = useRequireAuth({ adminOnly: true });
@@ -30,9 +40,11 @@ export default function AdminOrdersPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const requestId = useRef(0);
 
   const fetchOrders = async (page = 1) => {
     if (!auth.accessToken) return;
+    const request = ++requestId.current;
     setIsLoading(true);
     setError(null);
     try {
@@ -42,12 +54,13 @@ export default function AdminOrdersPage() {
         orderStatus: statusFilter || undefined,
         search: search || undefined
       });
+      if (request !== requestId.current) return;
       setOrders(response.data);
       setMeta(response.meta);
     } catch (loadError) {
-      setError(getErrorMessage(loadError, "Không thể tải danh sách đơn hàng"));
+      if (request === requestId.current) setError(getErrorMessage(loadError, "Không thể tải danh sách đơn hàng"));
     } finally {
-      setIsLoading(false);
+      if (request === requestId.current) setIsLoading(false);
     }
   };
 
@@ -63,6 +76,8 @@ export default function AdminOrdersPage() {
     customNote?: string
   ) => {
     if (!auth.accessToken) return;
+    if (updatingId) return;
+    if (status === "cancelled" && !confirm("Hủy đơn hàng này?")) return;
     setUpdatingId(orderId);
     setError(null);
     setNotice(null);
@@ -75,10 +90,10 @@ export default function AdminOrdersPage() {
       });
       setNotice(
         updated.trackingCode && status === "shipping"
-          ? `Đã cập nhật đơn ${updated.orderCode} sang "${status}" (Mã vận đơn: ${updated.trackingCode}).`
+          ? `Đã cập nhật đơn ${updated.orderCode} sang "${ORDER_STATUS_LABELS[status]}" (Mã vận đơn: ${updated.trackingCode}).`
           : status === "refunded"
             ? `Đã duyệt hoàn tiền và hoàn lại tồn kho cho đơn ${updated.orderCode}.`
-            : `Đã cập nhật đơn ${updated.orderCode} sang "${status}".`
+            : `Đã cập nhật đơn ${updated.orderCode} sang "${ORDER_STATUS_LABELS[status]}".`
       );
       await fetchOrders(meta?.page || 1);
     } catch (updateError) {
@@ -91,26 +106,27 @@ export default function AdminOrdersPage() {
   return (
     <div className="space-y-5">
       <SectionHeading
-        eyebrow="Admin"
         title="Quản lý Đơn hàng & Vận đơn"
         description="Tra cứu, cập nhật trạng thái đơn hàng, gắn mã vận đơn và xử lý yêu cầu đổi trả / hoàn tiền."
       />
 
       <Card className="flex flex-col gap-2 md:flex-row">
         <Input
+          aria-label="Tìm theo mã đơn hoặc khách hàng"
           placeholder="Tìm theo mã đơn hoặc tên khách hàng..."
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />
         <div className="w-full md:w-56">
           <Select
+            aria-label="Lọc trạng thái đơn hàng"
             value={statusFilter}
             onChange={(event) => setStatusFilter(event.target.value as OrderStatus | "")}
           >
             <option value="">Tất cả trạng thái</option>
             {ORDER_STATUS_OPTIONS.map((status) => (
               <option key={status} value={status}>
-                {status}
+                {ORDER_STATUS_LABELS[status]}
               </option>
             ))}
           </Select>
@@ -121,10 +137,10 @@ export default function AdminOrdersPage() {
       </Card>
 
       {error ? (
-        <Card className="border-rose-200 bg-rose-50 py-3 text-sm text-rose-700">{error}</Card>
+        <Card role="alert" className="border-rose-200 bg-rose-50 py-3 text-sm text-rose-700">{error}</Card>
       ) : null}
       {notice ? (
-        <Card className="border-emerald-200 bg-emerald-50 py-3 text-sm text-emerald-700">
+        <Card role="status" className="border-emerald-200 bg-emerald-50 py-3 text-sm text-emerald-700">
           {notice}
         </Card>
       ) : null}
@@ -150,7 +166,7 @@ export default function AdminOrdersPage() {
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <Link
-                        href={`/orders/${order.id}`}
+                        href={`/admin/orders/${order.id}`}
                         className="text-sm font-bold text-ink underline"
                       >
                         {order.orderCode}
@@ -159,7 +175,7 @@ export default function AdminOrdersPage() {
                         {getShippingMethodLabel(order.shippingMethod)}
                       </span>
                       {order.trackingCode && (
-                        <span className="font-mono text-[11px] font-semibold text-[#0071e3]">
+                        <span className="font-mono text-[11px] font-semibold text-moss">
                           Vận đơn: {order.trackingCode}
                         </span>
                       )}
@@ -176,16 +192,18 @@ export default function AdminOrdersPage() {
                       {formatCurrency(order.totalAmount)}
                     </p>
                     <Select
+                      aria-label={`Chuyển trạng thái đơn ${order.orderCode}`}
                       className="w-40"
                       value={order.orderStatus}
                       onChange={(event) =>
                         void updateOrderStatus(order.id, event.target.value as OrderStatus)
                       }
-                      disabled={updatingId === order.id}
+                      disabled={Boolean(updatingId) || NEXT_STATUS[order.orderStatus].length === 0 || order.orderStatus === "return_requested"}
                     >
-                      {ORDER_STATUS_OPTIONS.map((status) => (
+                      <option value={order.orderStatus}>{ORDER_STATUS_LABELS[order.orderStatus]}</option>
+                      {NEXT_STATUS[order.orderStatus].map((status) => (
                         <option key={status} value={status}>
-                          {status}
+                          {ORDER_STATUS_LABELS[status]}
                         </option>
                       ))}
                     </Select>
@@ -196,6 +214,7 @@ export default function AdminOrdersPage() {
                 {order.orderStatus === "processing" && (
                   <div className="grid gap-2 pt-2 border-t border-slate/15 sm:grid-cols-3">
                     <Input
+                      aria-label="Đơn vị vận chuyển"
                       placeholder="Đơn vị vận chuyển (VD: GHN, GHTK...)"
                       value={draft.carrier}
                       onChange={(e) =>
@@ -206,6 +225,7 @@ export default function AdminOrdersPage() {
                       }
                     />
                     <Input
+                      aria-label="Mã vận đơn"
                       placeholder="Mã vận đơn (bỏ trống sẽ tự sinh)"
                       value={draft.trackingCode}
                       onChange={(e) =>
@@ -218,6 +238,7 @@ export default function AdminOrdersPage() {
                     <Button
                       size="sm"
                       loading={updatingId === order.id}
+                      disabled={Boolean(updatingId)}
                       onClick={() => void updateOrderStatus(order.id, "shipping")}
                     >
                       Giao hàng &amp; tạo vận đơn
@@ -234,6 +255,7 @@ export default function AdminOrdersPage() {
                     </div>
                     <div className="flex flex-col sm:flex-row gap-2">
                       <Input
+                        aria-label="Ghi chú xử lý hoàn trả"
                         placeholder="Ghi chú duyệt / lý do từ chối (tuỳ chọn)"
                         value={returnNotes[order.id] ?? ""}
                         onChange={(e) =>
@@ -243,10 +265,11 @@ export default function AdminOrdersPage() {
                           }))
                         }
                       />
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex min-w-0 flex-wrap items-center gap-2">
                         <Button
                           size="sm"
                           loading={updatingId === order.id}
+                      disabled={Boolean(updatingId)}
                           onClick={() =>
                             void updateOrderStatus(
                               order.id,
@@ -262,6 +285,7 @@ export default function AdminOrdersPage() {
                           size="sm"
                           variant="danger"
                           loading={updatingId === order.id}
+                      disabled={Boolean(updatingId)}
                           onClick={() =>
                             void updateOrderStatus(
                               order.id,

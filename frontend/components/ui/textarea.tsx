@@ -10,8 +10,8 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
       <textarea
         ref={ref}
         className={cn(
-          "w-full rounded-xl border border-slate/30 bg-cloud px-3 py-2.5 text-sm text-ink outline-none transition placeholder:text-slate",
-          "focus:border-moss focus:ring-2 focus:ring-moss/25",
+          "w-full min-w-0 rounded-lg border border-slate/40 bg-cloud px-3 py-2.5 text-sm text-ink transition-colors placeholder:text-slate",
+          "focus:border-moss disabled:bg-canvas disabled:text-slate",
           className
         )}
         {...props}

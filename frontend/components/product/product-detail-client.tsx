@@ -3,7 +3,8 @@
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
+import { CatalogPhoto, catalogImage } from "@/components/product/catalog-photo";
 import { Card } from "@/components/ui/card";
 import { getErrorMessage } from "@/lib/api/client";
 import { cartApi, productApi, reviewApi } from "@/lib/api/services";
@@ -16,12 +17,11 @@ import type {
   ReviewEligibility
 } from "@/lib/api/types";
 import { addToGuestCart, notifyCartUpdated } from "@/lib/guest-cart";
+import { loginHref } from "@/lib/auth-navigation";
+import { saveBuyNow } from "@/lib/checkout-intent";
 import { cn, formatCurrency, formatDate } from "@/lib/utils";
 import { useAuth } from "@/providers/auth-provider";
 import { useWishlist } from "@/providers/wishlist-provider";
-
-const FALLBACK_IMAGE =
-  "https://images.unsplash.com/photo-1695048133142-1a20484d2569?w=900";
 
 function variantMatchesSelection(
   variant: ProductVariantItem,
@@ -66,7 +66,7 @@ export function ProductDetailClient({
     const primary =
       initialProduct.images?.find((img) => img.isPrimary)?.imageUrl ||
       initialProduct.images?.[0]?.imageUrl ||
-      FALLBACK_IMAGE;
+      "";
     return initVar?.imageUrl || primary;
   });
   const [selectedOptions, setSelectedOptions] = useState<Record<string, string>>(() => {
@@ -101,7 +101,7 @@ export function ProductDetailClient({
     const primary =
       prod.images?.find((img) => img.isPrimary)?.imageUrl ||
       prod.images?.[0]?.imageUrl ||
-      FALLBACK_IMAGE;
+      "";
 
     const activeVariants = (prod.variants ?? []).filter((v) => v.status === "active");
     const initialVariant =
@@ -301,7 +301,7 @@ export function ProductDetailClient({
       list.push(activeImage);
     }
 
-    return list;
+    return list.filter((source) => catalogImage(product.name, source));
   }, [product, activeVariants, optionGroups, activeImage]);
 
   const getOptionState = (groupName: string, value: string) => {
@@ -412,7 +412,7 @@ export function ProductDetailClient({
     const primary =
       product.images?.find((img) => img.isPrimary)?.imageUrl ||
       product.images?.[0]?.imageUrl ||
-      FALLBACK_IMAGE;
+      "";
 
     if (!auth.accessToken) {
       addToGuestCart({
@@ -439,7 +439,6 @@ export function ProductDetailClient({
     try {
       await cartApi.addItem(auth.accessToken, {
         variantId: matchedVariant.id,
-        productId: product.id,
         quantity
       });
       notifyCartUpdated();
@@ -455,42 +454,28 @@ export function ProductDetailClient({
   const handleBuyNow = () => {
     if (!product || !matchedVariant || currentStock <= 0) return;
 
-    if (!auth.accessToken) {
-      router.push("/login");
-      return;
-    }
-
-    const primary =
-      product.images?.find((img) => img.isPrimary)?.imageUrl ||
-      product.images?.[0]?.imageUrl ||
-      FALLBACK_IMAGE;
-
     try {
-      sessionStorage.setItem(
-        "om_buy_now_item",
-        JSON.stringify({
+      saveBuyNow({
           productId: product.id,
           productName: product.name,
           variantId: matchedVariant.id,
           sku: matchedVariant.sku,
           price: matchedVariant.price,
-          stock: matchedVariant.stock,
           quantity,
-          imageUrl: matchedVariant.imageUrl || activeImage || primary,
           optionValues: matchedVariant.optionValues ?? []
-        })
-      );
-      sessionStorage.removeItem("om_checkout_cart_item_ids");
+      });
     } catch {
-      // Ignore storage error
+      setError("Chưa lưu được cấu hình đã chọn. Vui lòng thử lại hoặc thêm vào túi hàng.");
+      return;
     }
 
-    router.push("/checkout?mode=buyNow");
+    const checkout = "/checkout?mode=buyNow";
+    router.push(auth.accessToken ? checkout : loginHref(checkout));
   };
 
   if (isLoading) {
     return (
-      <Card className="py-20 text-center text-sm text-[#86868b] bg-white border border-black/[0.08] rounded-[18px]">
+      <Card className="py-20 text-center text-sm text-slate bg-white border border-mist rounded-[18px]">
         Đang tải thông tin cấu hình sản phẩm...
       </Card>
     );
@@ -499,12 +484,10 @@ export function ProductDetailClient({
   if (!product) {
     return (
       <div className="space-y-4 py-12 text-center">
-        <p className="text-sm text-[#86868b]">
+        <p className="text-sm text-slate">
           {error || "Không tìm thấy thông tin sản phẩm."}
         </p>
-        <Link href="/">
-          <Button size="sm">Quay lại danh mục</Button>
-        </Link>
+        <ButtonLink href="/#catalog" size="sm">Quay lại danh mục</ButtonLink>
       </div>
     );
   }
@@ -512,57 +495,53 @@ export function ProductDetailClient({
   const primaryImage =
     product.images?.find((img) => img.isPrimary)?.imageUrl ||
     product.images?.[0]?.imageUrl ||
-    FALLBACK_IMAGE;
+    "";
 
-  const currentDisplayImage = activeImage || primaryImage;
+  const currentDisplayImage = catalogImage(product.name, activeImage) || catalogImage(product.name, primaryImage) || galleryImages[0] || "";
 
   const stockBadge = !matchedVariant
-    ? { text: "Cấu hình không khả dụng", className: "text-[#ff3b30]" }
+    ? { text: "Cấu hình không khả dụng", className: "text-danger" }
     : currentStock <= 0
-      ? { text: "Tạm hết hàng", className: "text-[#ff3b30]" }
+      ? { text: "Tạm hết hàng", className: "text-danger" }
       : currentStock <= 5
-        ? { text: `Sắp hết hàng · Chỉ còn ${currentStock}`, className: "text-[#ff9500]" }
-        : { text: `Còn hàng (${currentStock})`, className: "text-[#30d158]" };
+        ? { text: `Sắp hết hàng · Chỉ còn ${currentStock}`, className: "text-ember" }
+        : { text: `Còn hàng (${currentStock})`, className: "text-success" };
 
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-2">
         <Link
-          href="/"
-          className="text-xs font-medium text-[#6e6e73] hover:text-[#1d1d1f] transition"
+          href="/#catalog"
+          className="text-xs font-medium text-slate hover:text-ink transition"
         >
           ← Danh mục sản phẩm
         </Link>
       </div>
 
       {notice && (
-        <Card className="border-[#30d158]/20 bg-[#30d158]/5 py-3 px-4 text-xs font-semibold text-[#30d158]">
+        <Card role="status" className="border-success/20 bg-success/5 py-3 px-4 text-xs font-semibold text-success">
           {notice}
         </Card>
       )}
 
       {error && (
-        <Card className="border-[#ff3b30]/20 bg-[#ff3b30]/5 py-3 px-4 text-xs font-semibold text-[#ff3b30]">
+        <Card role="alert" className="border-danger/20 bg-danger/5 py-3 px-4 text-xs font-semibold text-danger">
           {error}
         </Card>
       )}
 
-      <Card className="p-6 sm:p-8 bg-white border border-black/[0.08] rounded-[22px]">
-        <div className="grid gap-8 lg:grid-cols-[1.1fr_1fr]">
+      <div>
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-9">
           {/* Gallery View */}
-          <div className="flex flex-col space-y-4">
-            <div className="relative flex items-center justify-center rounded-[20px] bg-[#fbfbfd] border border-black/[0.06] p-8 min-h-[360px] sm:min-h-[460px] overflow-hidden">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={currentDisplayImage}
-                alt={product.name}
-                key={currentDisplayImage}
-                className="max-h-[380px] w-auto max-w-full object-contain transition-all duration-300 hover:scale-105"
-              />
+          <div className="product-gallery flex min-w-0 flex-col space-y-3">
+            <div className="relative grid aspect-[4/3] place-items-center overflow-hidden rounded-2xl border border-mist bg-wash p-4 sm:p-7">
+              <CatalogPhoto source={currentDisplayImage} alt={product.name} priority
+                sizes="(min-width: 1344px) 600px, (min-width: 1024px) 50vw, 100vw"
+                className="h-full max-h-full w-full min-h-0 object-contain" />
             </div>
 
             {galleryImages.length > 1 && (
-              <div className="flex items-center justify-center gap-2.5 overflow-x-auto py-1 px-1">
+              <div className="flex items-center gap-2.5 overflow-x-auto px-1 py-1.5">
                 {galleryImages.map((imgUrl, index) => {
                   const isCurrent = currentDisplayImage === imgUrl;
                   return (
@@ -571,19 +550,15 @@ export function ProductDetailClient({
                       type="button"
                       onClick={() => setActiveImage(imgUrl)}
                       className={cn(
-                        "relative h-16 w-16 sm:h-20 sm:w-20 shrink-0 overflow-hidden rounded-[14px] bg-[#fbfbfd] p-1.5 transition-all duration-200 active:scale-95",
+                        "relative h-16 w-16 sm:h-20 sm:w-20 shrink-0 overflow-hidden rounded-[14px] bg-panel p-1.5 transition-all duration-200 active:scale-95",
                         isCurrent
-                          ? "border-transparent ring-2 ring-[#0071e3] ring-offset-2 shadow-sm opacity-100"
-                          : "border border-black/[0.08] opacity-70 hover:opacity-100 hover:border-black/20"
+                          ? "border-transparent ring-2 ring-moss ring-offset-2 shadow-sm opacity-100"
+                          : "border border-mist opacity-70 hover:opacity-100 hover:border-black/20"
                       )}
                       aria-label={`Xem hình ảnh ${index + 1}`}
+                      aria-pressed={isCurrent}
                     >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={imgUrl}
-                        alt={`${product.name} góc chụp ${index + 1}`}
-                        className="h-full w-full object-contain"
-                      />
+                      <CatalogPhoto source={imgUrl} sizes="80px" thumbnail className="h-full w-full object-contain" />
                     </button>
                   );
                 })}
@@ -592,32 +567,33 @@ export function ProductDetailClient({
           </div>
 
           {/* Configuration Form */}
-          <div className="flex flex-col justify-between space-y-6">
+          <Card className="min-w-0 space-y-6 p-4 sm:p-6">
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-2">
-                <div className="text-xs font-semibold uppercase tracking-wider text-[#86868b]">
+                <div className="text-xs font-semibold uppercase tracking-wider text-slate">
                   {product.category?.name || "Thiết bị"}
                 </div>
                 {activeVariants.length > 1 && (
-                  <span className="text-[11px] font-medium text-[#86868b]">
+                  <span className="text-[11px] font-medium text-slate">
                     {activeVariants.length} phiên bản cấu hình
                   </span>
                 )}
               </div>
 
               <div className="flex items-start justify-between gap-3">
-                <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#1d1d1f] leading-tight">
+                <h1 className="page-title">
                   {product.name}
                 </h1>
                 <button
                   type="button"
                   onClick={() => void wishlist.toggleWishlist(product.id)}
                   aria-label={wishlist.isWishlisted(product.id) ? "Bỏ yêu thích" : "Lưu yêu thích"}
+                  aria-pressed={wishlist.isWishlisted(product.id)}
                   className={cn(
                     "shrink-0 grid h-10 w-10 place-items-center rounded-full border transition active:scale-90",
                     wishlist.isWishlisted(product.id)
-                      ? "border-[#ff3b30]/25 bg-[#ff3b30]/10 text-[#ff3b30]"
-                      : "border-black/[0.08] bg-[#fbfbfd] text-[#86868b] hover:text-[#ff3b30]"
+                      ? "border-danger/25 bg-danger/10 text-danger"
+                      : "border-mist bg-panel text-slate hover:text-danger"
                   )}
                 >
                   <svg
@@ -636,10 +612,10 @@ export function ProductDetailClient({
               {(reviewsData?.totalReviews ?? product.reviewCount ?? 0) > 0 && (
                 <a
                   href="#reviews"
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6e6e73] hover:text-[#1d1d1f]"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-slate hover:text-ink"
                 >
-                  <span className="text-[#ff9500]">★</span>
-                  <span className="font-bold text-[#1d1d1f]">
+                  <span className="text-ember">★</span>
+                  <span className="font-bold text-ink">
                     {(reviewsData?.averageRating ?? product.averageRating ?? 0).toFixed(1)}
                   </span>
                   <span>
@@ -648,52 +624,25 @@ export function ProductDetailClient({
                 </a>
               )}
 
-              <div className="flex items-baseline gap-3">
-                <div className="text-2xl sm:text-3xl font-bold text-[#1d1d1f] [font-variant-numeric:tabular-nums]">
+              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <div aria-live="polite" className="font-heading text-3xl font-bold tabular-nums text-moss sm:text-4xl">
                   {formatCurrency(currentPrice)}
                 </div>
                 {typeof product.maxPrice === "number" &&
                   typeof product.basePrice === "number" &&
                   product.maxPrice > product.basePrice && (
-                    <span className="text-xs text-[#86868b] [font-variant-numeric:tabular-nums]">
+                    <span className="text-xs text-slate [font-variant-numeric:tabular-nums]">
                       ({formatCurrency(product.basePrice)} – {formatCurrency(product.maxPrice)})
                     </span>
                   )}
               </div>
 
               {/* SKU & Stock Info */}
-              <div className="flex items-center justify-between rounded-[12px] bg-black/[0.03] px-3.5 py-2 text-xs">
-                <span className="font-mono text-[#6e6e73]">SKU: {currentSku}</span>
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-wash px-3.5 py-2.5 text-xs">
+                <span className="font-mono text-slate">SKU: {currentSku}</span>
                 <span className={cn("font-semibold", stockBadge.className)}>
                   {stockBadge.text}
                 </span>
-              </div>
-
-              {/* Promotional Voucher Banner */}
-              <div className="rounded-[14px] border border-[#0071e3]/20 bg-[#0071e3]/5 p-3.5 space-y-2">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-[#0071e3]">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" />
-                      <line x1="7" y1="7" x2="7.01" y2="7" />
-                    </svg>
-                    <span>Ưu đãi thanh toán độc quyền</span>
-                  </div>
-                  <span className="text-[10px] text-[#6e6e73]">Áp dụng tại giỏ hàng</span>
-                </div>
-
-                <div className="flex flex-wrap gap-2">
-                  <div className="flex items-center gap-2 rounded-full border border-black/[0.08] bg-white px-3 py-1 shadow-sm text-xs">
-                    <span className="font-mono font-bold text-[#0071e3]">APPLE10</span>
-                    <span className="text-[#1d1d1f] text-[11px]">Giảm 10% (tối đa 2.000.000 ₫)</span>
-                  </div>
-                  {currentPrice >= 10000000 && (
-                    <div className="flex items-center gap-2 rounded-full border border-black/[0.08] bg-white px-3 py-1 shadow-sm text-xs">
-                      <span className="font-mono font-bold text-[#30d158]">APPLE500K</span>
-                      <span className="text-[#1d1d1f] text-[11px]">Giảm 500.000 ₫</span>
-                    </div>
-                  )}
-                </div>
               </div>
 
               {/* Compact Fixed Spec Chips */}
@@ -704,9 +653,9 @@ export function ProductDetailClient({
                     return (
                       <div
                         key={ot.id}
-                        className="inline-flex items-center gap-2 rounded-full border border-black/[0.08] bg-[#fbfbfd] px-3 py-1 text-xs text-[#6e6e73]"
+                        className="inline-flex items-center gap-2 rounded-full border border-mist bg-panel px-3 py-1 text-xs text-slate"
                       >
-                        <span className="font-medium text-[#1d1d1f]">{ot.name}:</span>
+                        <span className="font-medium text-ink">{ot.name}:</span>
                         {onlyVal.colorCode && (
                           <span
                             className="h-3 w-3 rounded-full border border-black/15"
@@ -721,7 +670,7 @@ export function ProductDetailClient({
               )}
 
               {autoAdjustNote && (
-                <div className="rounded-[12px] border border-[#0071e3]/20 bg-[#0071e3]/5 px-3 py-2 text-[11.5px] font-medium text-[#0071e3]">
+                <div className="rounded-[12px] border border-moss/20 bg-moss/5 px-3 py-2 text-[11.5px] font-medium text-moss">
                   {autoAdjustNote}
                 </div>
               )}
@@ -736,10 +685,10 @@ export function ProductDetailClient({
                       ot.values?.some((v) => Boolean(v.colorCode));
 
                     return (
-                      <div key={ot.id} className="space-y-2.5 pt-2 border-t border-black/[0.06]">
-                        <div className="text-xs font-semibold text-[#1d1d1f]">
+                      <div key={ot.id} className="space-y-2.5 pt-2 border-t border-mist">
+                        <div className="text-xs font-semibold text-ink">
                           {ot.name}:{" "}
-                          <span className="font-normal text-[#6e6e73]">
+                          <span className="font-normal text-slate">
                             {selectedOptions[ot.name] || "Chưa chọn"}
                           </span>
                         </div>
@@ -754,6 +703,7 @@ export function ProductDetailClient({
                                   key={val.id}
                                   type="button"
                                   onClick={() => handleSelectOption(ot.name, val)}
+                                  aria-pressed={isSelected}
                                   title={
                                     !state.isCompatible
                                       ? `${val.value} (chuyển sang cấu hình phù hợp)`
@@ -764,12 +714,12 @@ export function ProductDetailClient({
                                   className={cn(
                                     "group relative flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-medium transition-all duration-200 active:scale-95",
                                     isSelected
-                                      ? "bg-white text-[#1d1d1f] shadow-sm ring-2 ring-[#0071e3] ring-offset-2 border border-black/10"
+                                      ? "bg-white text-ink shadow-sm ring-2 ring-moss ring-offset-2 border border-black/10"
                                       : !state.isCompatible
-                                        ? "border border-dashed border-black/20 bg-[#fbfbfd] text-[#86868b] opacity-75 hover:opacity-100"
+                                        ? "border border-dashed border-black/20 bg-panel text-slate opacity-75 hover:opacity-100"
                                         : state.isOutOfStock
-                                          ? "border border-black/[0.08] bg-[#fbfbfd] text-[#86868b] hover:border-black/20"
-                                          : "border border-black/[0.1] bg-white text-[#1d1d1f] hover:bg-black/[0.03] hover:border-black/20"
+                                          ? "border border-mist bg-panel text-slate hover:border-black/20"
+                                          : "border border-mist bg-white text-ink hover:bg-black/[0.03] hover:border-black/20"
                                   )}
                                 >
                                   <span
@@ -789,7 +739,7 @@ export function ProductDetailClient({
                                     {val.value}
                                   </span>
                                   {state.isOutOfStock && (
-                                    <span className="text-[10px] font-semibold text-[#ff3b30]">
+                                    <span className="text-[10px] font-semibold text-danger">
                                       Hết
                                     </span>
                                   )}
@@ -802,6 +752,7 @@ export function ProductDetailClient({
                                 key={val.id}
                                 type="button"
                                 onClick={() => handleSelectOption(ot.name, val)}
+                                aria-pressed={isSelected}
                                 title={
                                   !state.isCompatible
                                     ? `${val.value} (chuyển sang cấu hình phù hợp)`
@@ -812,12 +763,12 @@ export function ProductDetailClient({
                                 className={cn(
                                   "flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-medium transition-all duration-200 active:scale-95",
                                   isSelected
-                                    ? "bg-[#0071e3] text-white shadow-sm ring-2 ring-[#0071e3] ring-offset-2"
+                                    ? "bg-moss text-white shadow-sm ring-2 ring-moss ring-offset-2"
                                     : !state.isCompatible
-                                      ? "border border-dashed border-black/20 bg-[#fbfbfd] text-[#86868b] opacity-75 hover:opacity-100"
+                                      ? "border border-dashed border-black/20 bg-panel text-slate opacity-75 hover:opacity-100"
                                       : state.isOutOfStock
-                                        ? "border border-black/[0.08] bg-[#fbfbfd] text-[#86868b] hover:border-black/20"
-                                        : "border border-black/[0.1] bg-white text-[#1d1d1f] hover:bg-black/[0.03] hover:border-black/20"
+                                        ? "border border-mist bg-panel text-slate hover:border-black/20"
+                                        : "border border-mist bg-white text-ink hover:bg-black/[0.03] hover:border-black/20"
                                 )}
                               >
                                 <span
@@ -831,7 +782,7 @@ export function ProductDetailClient({
                                   <span
                                     className={cn(
                                       "text-[10px] font-semibold",
-                                      isSelected ? "text-white/90" : "text-[#ff3b30]"
+                                      isSelected ? "text-white/90" : "text-danger"
                                     )}
                                   >
                                     Hết
@@ -848,13 +799,14 @@ export function ProductDetailClient({
               )}
 
               {/* Quantity Stepper */}
-              <div className="space-y-2 pt-2 border-t border-black/[0.06]">
-                <div className="text-xs font-semibold text-[#1d1d1f]">Số lượng</div>
+              <div className="space-y-2 pt-2 border-t border-mist">
+                <div className="text-xs font-semibold text-ink">Số lượng</div>
                 <div className="flex items-center gap-2">
                   <Button
                     size="sm"
                     variant="secondary"
-                    className="h-8 w-8 p-0 rounded-full"
+                    className="w-9 !p-0"
+                    aria-label="Giảm số lượng"
                     disabled={quantity <= 1 || currentStock <= 0}
                     onClick={() => setQuantity((q) => Math.max(1, q - 1))}
                   >
@@ -862,14 +814,16 @@ export function ProductDetailClient({
                   </Button>
                   <input
                     type="number"
+                    aria-label="Số lượng"
                     readOnly
                     value={currentStock <= 0 ? 0 : quantity}
-                    className="h-8 w-12 rounded-[10px] border border-black/[0.1] bg-black/[0.03] text-center text-xs font-bold text-[#1d1d1f]"
+                    className="h-8 w-12 rounded-[10px] border border-mist bg-black/[0.03] text-center text-xs font-bold text-ink"
                   />
                   <Button
                     size="sm"
                     variant="secondary"
-                    className="h-8 w-8 p-0 rounded-full"
+                    className="w-9 !p-0"
+                    aria-label="Tăng số lượng"
                     disabled={quantity >= currentStock || currentStock <= 0}
                     onClick={() => setQuantity((q) => Math.min(currentStock, q + 1))}
                   >
@@ -878,7 +832,7 @@ export function ProductDetailClient({
                 </div>
               </div>
 
-              <div className="border-t border-black/[0.06] pt-3 text-xs leading-relaxed text-[#6e6e73]">
+              <div className="border-t border-mist pt-3 text-xs leading-relaxed text-slate">
                 <p>{product.description}</p>
               </div>
             </div>
@@ -889,7 +843,7 @@ export function ProductDetailClient({
                 variant="secondary"
                 disabled={isAdding || !matchedVariant || currentStock <= 0}
                 onClick={() => void handleAddToCart()}
-                className="w-full text-sm font-semibold rounded-full h-11"
+                className="w-full"
               >
                 {isAdding
                   ? "Đang thêm..."
@@ -903,36 +857,36 @@ export function ProductDetailClient({
                 size="lg"
                 disabled={isAdding || !matchedVariant || currentStock <= 0}
                 onClick={handleBuyNow}
-                className="w-full text-sm font-semibold rounded-full h-11"
+                className="w-full"
               >
                 {currentStock > 0 && matchedVariant ? "Mua ngay" : "Tạm hết hàng"}
               </Button>
             </div>
-          </div>
+          </Card>
         </div>
-      </Card>
+      </div>
 
       {/* Verified Purchase Reviews & Ratings Section */}
       <Card
         id="reviews"
-        className="p-6 sm:p-8 bg-white border border-black/[0.08] rounded-[22px] space-y-6"
+        className="p-6 sm:p-8 bg-white border border-mist rounded-[22px] space-y-6"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-xl font-bold tracking-tight text-[#1d1d1f]">
+            <h2 className="text-xl font-bold tracking-tight text-ink">
               Đánh giá từ khách hàng
             </h2>
-            <p className="text-xs text-[#6e6e73] mt-0.5">
+            <p className="text-xs text-slate mt-0.5">
               100% đánh giá được xác thực từ đơn hàng đã hoàn tất (Verified Purchase).
             </p>
           </div>
           {reviewsData && reviewsData.totalReviews > 0 && (
-            <div className="flex items-center gap-2 rounded-full bg-[#fbfbfd] border border-black/[0.06] px-4 py-1.5">
-              <span className="text-lg text-[#ff9500]">★</span>
-              <span className="text-lg font-bold text-[#1d1d1f]">
+            <div className="flex items-center gap-2 rounded-full bg-panel border border-mist px-4 py-1.5">
+              <span className="text-lg text-ember">★</span>
+              <span className="text-lg font-bold text-ink">
                 {reviewsData.averageRating.toFixed(1)}
               </span>
-              <span className="text-xs text-[#86868b]">
+              <span className="text-xs text-slate">
                 / 5 ({reviewsData.totalReviews} đánh giá)
               </span>
             </div>
@@ -941,21 +895,21 @@ export function ProductDetailClient({
 
         <div className="grid gap-6 lg:grid-cols-[320px_1fr]">
           <div className="space-y-5">
-            <div className="rounded-2xl border border-black/[0.06] bg-[#fbfbfd] p-4 space-y-2">
+            <div className="rounded-2xl border border-mist bg-panel p-4 space-y-2">
               {[5, 4, 3, 2, 1].map((star) => {
                 const count = reviewsData?.distribution?.[star] ?? 0;
                 const total = reviewsData?.totalReviews ?? 0;
                 const pct = total > 0 ? Math.round((count / total) * 100) : 0;
                 return (
                   <div key={star} className="flex items-center gap-2.5 text-xs">
-                    <span className="w-8 font-semibold text-[#1d1d1f]">{star} ★</span>
+                    <span className="w-8 font-semibold text-ink">{star} ★</span>
                     <div className="h-2 flex-1 overflow-hidden rounded-full bg-black/[0.06]">
                       <div
-                        className="h-full rounded-full bg-[#ff9500]"
+                        className="h-full rounded-full bg-ember"
                         style={{ width: `${pct}%` }}
                       />
                     </div>
-                    <span className="w-8 text-right text-[#86868b] [font-variant-numeric:tabular-nums]">
+                    <span className="w-8 text-right text-slate [font-variant-numeric:tabular-nums]">
                       {count}
                     </span>
                   </div>
@@ -963,20 +917,20 @@ export function ProductDetailClient({
               })}
             </div>
 
-            <div className="rounded-2xl border border-black/[0.08] bg-white p-4 space-y-3">
-              <p className="text-xs font-bold uppercase tracking-wider text-[#1d1d1f]">
+            <div className="rounded-2xl border border-mist bg-white p-4 space-y-3">
+              <p className="text-xs font-bold uppercase tracking-wider text-ink">
                 {eligibility?.hasReviewed ? "Cập nhật đánh giá của bạn" : "Viết đánh giá"}
               </p>
 
               {!auth.isAuthenticated ? (
-                <div className="space-y-2 text-xs text-[#6e6e73]">
+                <div className="space-y-2 text-xs text-slate">
                   <p>Đăng nhập để kiểm tra đơn hàng và gửi đánh giá cho sản phẩm này.</p>
-                  <Button size="sm" variant="secondary" onClick={() => router.push("/login")}>
+                  <Button size="sm" variant="secondary" onClick={() => router.push(loginHref(window.location.pathname + "#reviews"))}>
                     Đăng nhập ngay
                   </Button>
                 </div>
               ) : !eligibility?.canReview ? (
-                <p className="text-xs leading-relaxed text-[#6e6e73]">
+                <p className="text-xs leading-relaxed text-slate">
                   Chỉ khách hàng có đơn hàng ở trạng thái <strong>Hoàn tất</strong> chứa sản phẩm
                   này mới có thể gửi đánh giá (Verified Purchase).
                 </p>
@@ -990,32 +944,37 @@ export function ProductDetailClient({
                         onClick={() => setReviewRating(star)}
                         className={cn(
                           "text-2xl transition active:scale-90",
-                          star <= reviewRating ? "text-[#ff9500]" : "text-black/15"
+                          star <= reviewRating ? "text-ember" : "text-black/15"
                         )}
                         aria-label={`Chọn ${star} sao`}
+                        aria-pressed={star === reviewRating}
                       >
                         ★
                       </button>
                     ))}
-                    <span className="ml-2 text-xs font-semibold text-[#6e6e73]">
+                    <span className="ml-2 text-xs font-semibold text-slate">
                       {reviewRating}/5 sao
                     </span>
                   </div>
 
+                  <label htmlFor="review-comment" className="block text-xs font-semibold text-ink">
+                    Nội dung đánh giá
+                  </label>
                   <textarea
+                    id="review-comment"
                     rows={3}
                     required
                     value={reviewComment}
                     onChange={(e) => setReviewComment(e.target.value)}
                     placeholder="Chia sẻ trải nghiệm thực tế của bạn về sản phẩm..."
-                    className="w-full rounded-xl border border-black/[0.1] bg-[#fbfbfd] p-3 text-xs text-[#1d1d1f] placeholder:text-[#86868b] focus:border-[#0071e3] focus:outline-none"
+                    className="w-full rounded-xl border border-mist bg-panel p-3 text-xs text-ink placeholder:text-slate focus:border-moss focus:outline-none"
                   />
 
                   {reviewError && (
-                    <p className="text-xs font-semibold text-[#ff3b30]">{reviewError}</p>
+                    <p role="alert" className="text-xs font-semibold text-danger">{reviewError}</p>
                   )}
                   {reviewNotice && (
-                    <p className="text-xs font-semibold text-[#30d158]">{reviewNotice}</p>
+                    <p role="status" className="text-xs font-semibold text-success">{reviewNotice}</p>
                   )}
 
                   <Button
@@ -1033,7 +992,7 @@ export function ProductDetailClient({
 
           <div className="space-y-3">
             {!reviewsData || reviewsData.reviews.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-black/10 bg-[#fbfbfd] py-12 text-center text-xs text-[#86868b]">
+              <div className="rounded-2xl border border-dashed border-black/10 bg-panel py-12 text-center text-xs text-slate">
                 Chưa có đánh giá nào cho sản phẩm này.
               </div>
             ) : (
@@ -1043,33 +1002,33 @@ export function ProductDetailClient({
                 return (
                   <div
                     key={review.id}
-                    className="rounded-2xl border border-black/[0.06] bg-[#fbfbfd] p-4 space-y-2"
+                    className="rounded-2xl border border-mist bg-panel p-4 space-y-2"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-xs font-bold text-[#1d1d1f]">
+                        <span className="text-xs font-bold text-ink">
                           {review.user?.fullName || "Khách hàng"}
                         </span>
                         {review.isVerifiedPurchase && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-[#30d158]/10 px-2 py-0.5 text-[10px] font-semibold text-[#30d158]">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-success/10 px-2 py-0.5 text-[10px] font-semibold text-success">
                             ✓ Đã mua hàng
                           </span>
                         )}
                         {review.variantLabel && (
-                          <span className="rounded-full border border-black/[0.06] bg-white px-2 py-0.5 text-[10px] text-[#6e6e73]">
+                          <span className="rounded-full border border-mist bg-white px-2 py-0.5 text-[10px] text-slate">
                             {review.variantLabel}
                           </span>
                         )}
                       </div>
                       <div className="flex items-center gap-2">
-                        <span className="text-[11px] text-[#86868b]">
+                        <span className="text-[11px] text-slate">
                           {formatDate(review.createdAt)}
                         </span>
                         {canDelete && (
                           <button
                             type="button"
                             onClick={() => void handleDeleteReview(review.id)}
-                            className="text-[11px] font-semibold text-[#86868b] hover:text-[#ff3b30]"
+                            className="text-[11px] font-semibold text-slate hover:text-danger"
                           >
                             Xóa
                           </button>
@@ -1077,12 +1036,12 @@ export function ProductDetailClient({
                       </div>
                     </div>
 
-                    <div className="text-xs text-[#ff9500] tracking-wider">
+                    <div className="text-xs text-ember tracking-wider">
                       {"★".repeat(review.rating)}
                       <span className="text-black/15">{"★".repeat(5 - review.rating)}</span>
                     </div>
 
-                    <p className="text-xs leading-relaxed text-[#1d1d1f]">{review.comment}</p>
+                    <p className="text-xs leading-relaxed text-ink">{review.comment}</p>
                   </div>
                 );
               })

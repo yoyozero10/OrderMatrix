@@ -1,17 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { AuthLayout } from "@/components/layout/auth-layout";
 import { Input } from "@/components/ui/input";
-import { SectionHeading } from "@/components/ui/section-heading";
 import { authApi } from "@/lib/api/services";
 import { getErrorMessage } from "@/lib/api/client";
+import { authPageHref, safeAuthDestination } from "@/lib/auth-navigation";
 
-export default function RegisterPage() {
+function RegisterForm() {
   const router = useRouter();
+  const loginUrl = authPageHref("/login", safeAuthDestination(useSearchParams().get("next")));
 
   const [form, setForm] = useState({
     fullName: "",
@@ -32,27 +33,23 @@ export default function RegisterPage() {
     try {
       const response = await authApi.register(form);
       setSuccess(response.message);
-      setTimeout(() => router.push("/login"), 900);
+      setTimeout(() => router.push(loginUrl), 900);
     } catch (submitError) {
-      setError(getErrorMessage(submitError, "Registration failed"));
+      setError(getErrorMessage(submitError, "Chưa tạo được tài khoản. Vui lòng thử lại."));
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <div className="mx-auto max-w-xl">
-      <Card className="space-y-6">
-        <SectionHeading
-          eyebrow="Create Account"
-          title="Join the commerce portal"
-          description="Register with the same fields expected by the backend."
-        />
+    <>
 
         <form className="grid gap-4 sm:grid-cols-2" onSubmit={handleSubmit}>
           <div className="sm:col-span-2 space-y-1.5">
-            <label className="text-xs font-semibold uppercase tracking-[0.14em] text-slate">Full name</label>
+            <label htmlFor="register-name">Họ và tên</label>
             <Input
+              id="register-name"
+              autoComplete="name"
               required
               value={form.fullName}
               onChange={(event) => setForm((prev) => ({ ...prev, fullName: event.target.value }))}
@@ -60,8 +57,11 @@ export default function RegisterPage() {
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold uppercase tracking-[0.14em] text-slate">Phone</label>
+            <label htmlFor="register-phone">Số điện thoại</label>
             <Input
+              id="register-phone"
+              type="tel"
+              autoComplete="tel"
               required
               value={form.phone}
               onChange={(event) => setForm((prev) => ({ ...prev, phone: event.target.value }))}
@@ -69,8 +69,10 @@ export default function RegisterPage() {
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-xs font-semibold uppercase tracking-[0.14em] text-slate">Email</label>
+            <label htmlFor="register-email">Email</label>
             <Input
+              id="register-email"
+              autoComplete="email"
               type="email"
               required
               value={form.email}
@@ -79,8 +81,10 @@ export default function RegisterPage() {
           </div>
 
           <div className="sm:col-span-2 space-y-1.5">
-            <label className="text-xs font-semibold uppercase tracking-[0.14em] text-slate">Password</label>
+            <label htmlFor="register-password">Mật khẩu</label>
             <Input
+              id="register-password"
+              autoComplete="new-password"
               type="password"
               required
               minLength={6}
@@ -89,21 +93,30 @@ export default function RegisterPage() {
             />
           </div>
 
-          {error ? <p className="sm:col-span-2 text-sm font-semibold text-rose-700">{error}</p> : null}
-          {success ? <p className="sm:col-span-2 text-sm font-semibold text-emerald-700">{success}</p> : null}
+          {error ? <p role="alert" className="sm:col-span-2 text-sm font-semibold text-rose-700">{error}</p> : null}
+          {success ? <p role="status" className="sm:col-span-2 text-sm font-semibold text-emerald-700">{success}</p> : null}
 
-          <Button type="submit" loading={isSubmitting} className="sm:col-span-2">
-            Register
+          <Button type="submit" size="lg" loading={isSubmitting} className="sm:col-span-2">
+            Đăng ký
           </Button>
         </form>
 
         <p className="text-sm text-slate">
-          Already have an account?{" "}
-          <Link href="/login" className="font-semibold text-ink underline">
-            Log in
+          Đã có tài khoản?{" "}
+          <Link href={loginUrl} className="font-semibold text-ink underline">
+            Đăng nhập
           </Link>
         </p>
-      </Card>
-    </div>
+    </>
+  );
+}
+
+export default function RegisterPage() {
+  return (
+    <AuthLayout title="Tạo tài khoản" description="Lưu sản phẩm yêu thích và quản lý đơn hàng cùng OrderMatrix.">
+      <Suspense fallback={<p role="status">Đang tải biểu mẫu…</p>}>
+        <RegisterForm />
+      </Suspense>
+    </AuthLayout>
   );
 }
